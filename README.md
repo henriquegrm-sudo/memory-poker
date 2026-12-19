@@ -1,66 +1,59 @@
-# Memory Poker
+# Memory Poker — multiplayer build
 
-A mobile-first browser game starter using React + Vite + Supabase, designed for free-tier deployment on Netlify.
+This version replaces the local demo lobby with Supabase-backed rooms, player lists,
+server-timestamped phases, private draft selections and lock-in. The board reveal,
+selection reveal and countdown animations are included.
 
-## What's included
+## Before running
 
-- Dark private-club / casino-inspired responsive interface
-- Player name and avatar picker
-- Room creation/join interface (currently local preview only)
-- 4×4 card board and three shared cards
-- Basic local phase preview and selection UI
-- Supabase client configuration placeholder
-- Initial database schema with conservative row-level security
+1. In Supabase, open **Authentication → Providers** and enable **Anonymous Sign-Ins**.
+   This is required for temporary player identities.
+2. In Supabase SQL Editor, run `supabase/multiplayer.sql` once. This is a migration
+   on top of the original `schema.sql`; do not rerun the original schema.
+3. Ensure your local `.env.local` contains:
+   ```
+   VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+   VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY
+   ```
+4. Install and run:
+   ```
+   npm install
+   npm run dev
+   ```
 
-## Important status
+## Multiplayer test
 
-This is **the first frontend starter**, not a deployed or finished multiplayer game. Real room creation, Google/anonymous auth, synchronized server timers, private selections, host controls, disconnect recovery, poker evaluation and match history still need to be implemented with secure Supabase RPC/Edge Functions. The current screen includes a local preview and does not connect players across devices.
+- Open the local site in two separate browsers (or one normal and one private window).
+- Create a room in the first browser.
+- Copy the five-character room code.
+- Join using that code in the second browser.
+- Both players click **I'm ready**. The first round starts automatically.
+- The 16-card board is shown for 20 seconds, then the 20-second selection phase begins.
+- Select two cards and click **Lock in selections**. When every connected player locks in,
+  the server advances immediately to the reveal. If time expires, the server fills missing
+  choices using the saved last-hovered position where available and random valid positions
+  for remaining slots.
 
-## 1. Create Supabase project
+## Important implementation notes
 
-1. Create a project at https://supabase.com.
-2. Open Project Settings → API.
-3. Copy the Project URL and publishable/anon key.
-4. In SQL Editor, run `supabase/schema.sql`.
-5. In Authentication → Providers, enable Google when ready. Configure Google OAuth credentials and the allowed callback URL shown by Supabase.
-6. Enable anonymous sign-ins in Authentication settings.
+- Room creation/joining and phase changes are Supabase RPC calls.
+- Room/player/round changes are subscribed to through Supabase Realtime, with a light
+  polling fallback.
+- Phase deadlines are written by Postgres. Browsers display the remaining time against
+  that timestamp and ask the server to advance after the deadline; the server validates
+  the deadline and performs the transition.
+- Private selections are only readable by their owner before reveal. The server writes
+  the public selection summary into `rounds.result` at reveal.
+- A heartbeat marks inactive browser sessions offline after 20 seconds. If all browsers
+  close during a timed phase, the phase advances when a player reconnects; no always-on
+  scheduled worker is configured in this starter.
+- Poker hand evaluation, winner scoring, full match history UI, host kick controls and
+  Google sign-in remain the next development stage. This build implements the real lobby
+  and the timed selection/reveal foundation, not the entire finished game.
+- The Netlify site can be public independently of the GitHub repository visibility.
+  Review Netlify site access controls before sharing the URL with friends.
 
-## 2. Run locally
 
-```bash
-npm install
-cp .env.example .env.local
-```
+## V2.3 round transition fix
 
-Fill `.env.local` with your Supabase URL and publishable/anon key, then:
-
-```bash
-npm run dev
-```
-
-## 3. Publish on GitHub and Netlify
-
-1. Create a GitHub repository and push this project.
-2. In Netlify, choose Add new site → Import an existing project.
-3. Connect GitHub and select the repository.
-4. Build command: `npm run build`
-5. Publish directory: `dist`
-6. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under Netlify site environment variables.
-7. Deploy.
-
-Netlify will provide a free `*.netlify.app` address. A custom domain is optional and normally costs money annually; you can connect one later.
-
-## Security and multiplayer implementation plan
-
-Before inviting real players, implement:
-- Server-authoritative room creation and joining, including hashed room passwords
-- Host-only start/configure/kick operations
-- Presence and heartbeat-based disconnect/reconnect handling
-- Server-generated deck and phase deadlines
-- Private player selection writes; no read access to other players' selections before reveal
-- Timeout fallback based on last-hovered position (or last touched position on mobile)
-- Atomic reveal, poker hand evaluation and winner scoring
-- Automatic next-round start after 10 seconds
-- End-of-match history, maximum 100 rounds
-
-Do not put a Supabase service-role key in frontend environment variables or browser code. Use Edge Functions / secure database functions for privileged operations.
+Apply `supabase/v2.3-round-transition-fix.sql` in Supabase SQL Editor after the V2 multiplayer migration. This adds a server-owned 10-second reveal deadline and automatic next-round transition. The client retries expired phase transitions so a small browser/database clock difference cannot permanently stall a phase.

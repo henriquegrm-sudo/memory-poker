@@ -6,3 +6,61 @@ button,input,select{font:inherit}button{cursor:pointer}.app-shell{max-width:1240
 .home{width:min(850px,100%);margin:76px auto 50px;text-align:center}.eyebrow,.panel-label{font:10px 'DM Mono',monospace;letter-spacing:2px;color:#b89d69}.home h1{font:500 clamp(48px,8vw,82px)/.99 'Playfair Display',serif;letter-spacing:-2px;margin:22px 0 16px}.home h1 em,.table-heading h2 em{color:#c4a66b}.intro{color:#a9b0a4;font-size:14px;line-height:1.8;max-width:480px;margin:0 auto 42px}.entry-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;text-align:left}.panel,.players-panel{background:#18231c;border:1px solid #ffffff16;border-radius:5px;padding:25px;box-shadow:0 18px 50px #0002}.panel-label{display:flex;align-items:center;gap:8px;margin-bottom:22px}.panel label{display:block;color:#c7c9bd;font-size:11px;margin:13px 0}.panel input,.panel select{display:block;width:100%;margin-top:8px;background:#101813;border:1px solid #ffffff20;border-radius:3px;color:#eee9dd;padding:12px;outline:none}.panel input:focus{border-color:#b99b62}.avatar-label{margin-top:24px;margin-bottom:12px}.avatars{display:flex;gap:8px;flex-wrap:wrap}.avatar{background:#26352a;border:1px solid #ffffff16;border-radius:4px;width:39px;height:39px;font-size:20px}.avatar.active{border-color:#c4a66b;background:#3a3b2b}.primary-button,.secondary-button{display:inline-flex;align-items:center;justify-content:center;gap:10px;border:1px solid #c5a66b;border-radius:3px;padding:13px 17px;font-size:11px;font-weight:800;letter-spacing:.6px}.primary-button{background:#c5a66b;color:#171a14}.primary-button:hover{background:#d6bb82}.primary-button:disabled{opacity:.45;cursor:not-allowed}.room-panel>.primary-button,.room-panel>.secondary-button{width:100%;margin-top:4px}.secondary-button{background:transparent;color:#d6c69f;border-color:#ffffff35}.or{display:flex;align-items:center;gap:12px;color:#687267;font:9px 'DM Mono';margin:19px 0}.or span{height:1px;background:#ffffff18;flex:1}.optional{font:9px 'DM Mono';color:#7e887b;margin-left:8px}.footnote{display:flex;align-items:center;justify-content:center;gap:8px;color:#828d80;font:10px 'DM Mono';margin-top:28px}
 .table-view{padding:42px 0 30px;flex:1}.table-heading{display:flex;justify-content:space-between;align-items:end;margin-bottom:20px}.table-heading h2{font:500 35px 'Playfair Display';margin:7px 0 0}.small{padding:10px 13px}.notice{padding:10px 13px;background:#c5a66b12;border:1px solid #c5a66b33;color:#cabb9b;font-size:11px;margin-bottom:18px}.game-layout{display:grid;grid-template-columns:minmax(0,1fr) 245px;gap:16px}.felt{background:radial-gradient(ellipse at center,#214331,#153323 65%,#10271b);border:8px solid #392f20;outline:1px solid #a9894d;border-radius:42px;padding:25px;min-height:530px;box-shadow:inset 0 0 80px #0005,0 20px 50px #0004}.felt-top{display:flex;justify-content:space-between;align-items:center}.timer{font:18px 'DM Mono';color:#e0c58b}.waiting{min-height:430px;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center}.waiting-icon{color:#d1b477;border:1px solid #c4a66b66;border-radius:50%;width:76px;height:76px;display:grid;place-items:center;margin-bottom:10px}.waiting h3{font:500 28px 'Playfair Display';margin:10px}.waiting p{color:#b1bdae;font-size:12px}.round-setting{display:flex;gap:15px;align-items:center;margin:18px;color:#d6c69f;font:10px 'DM Mono'}.round-setting select{background:#10271b;color:#eee;border:1px solid #ffffff40;padding:8px}.start-button{margin-top:10px}.shared-row{display:flex;align-items:center;justify-content:center;gap:22px;margin:28px 0 20px}.cards{display:flex;gap:9px}.playing-card{width:49px;height:68px;border-radius:5px;background:#f2eee4;color:#1c211d;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 3px 7px #0005;font:700 16px Georgia;line-height:1}.playing-card strong{font-size:23px}.playing-card.red{color:#a83232}.board-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;max-width:470px;margin:0 auto}.board-card{aspect-ratio: .72;border:0;padding:0;border-radius:5px;background:none;min-width:0}.board-card .playing-card{width:100%;height:100%;font-size:clamp(12px,2vw,19px)}.board-card .playing-card strong{font-size:clamp(17px,3vw,27px)}.card-back{display:grid;place-items:center;width:100%;height:100%;border:1px solid #d3bd8b;border-radius:5px;background:repeating-linear-gradient(45deg,#263e32,#263e32 5px,#2d493a 5px,#2d493a 10px);color:#d2b477;font-size:22px;box-shadow:0 3px 7px #0005}.board-card.chosen{outline:3px solid #e4c477;outline-offset:2px}.game-controls{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:20px auto 0;max-width:470px;color:#d5d9cc;font-size:11px}.players-panel{align-self:start}.player-row{display:flex;align-items:center;gap:9px;padding:13px 0;border-bottom:1px solid #ffffff12;font-size:11px}.player-avatar{font-size:21px}.player-name{flex:1}.player-name small{display:block;color:#c5a66b;font:8px 'DM Mono';margin-top:3px}.player-row b{font:14px 'DM Mono';color:#d5bd88}.crown{color:#c5a66b}.players-note{font-size:10px;color:#849083;margin:18px 0}.text-button{background:none;border:0;color:#c5a66b;font-size:10px;padding:8px 0}.demo-warning{color:#8c9688;font-size:10px;text-align:center;margin-top:15px}footer{border-top:1px solid #ffffff16;padding:18px 0;display:flex;justify-content:space-between;color:#647064;font:9px 'DM Mono';letter-spacing:1px}
 @media(max-width:720px){.app-shell{padding:0 16px}.topbar{height:64px}.home{margin-top:52px}.entry-grid{grid-template-columns:1fr}.game-layout{grid-template-columns:1fr}.felt{border-width:5px;border-radius:24px;padding:15px;min-height:0}.players-panel{order:2}.table-heading{align-items:start;gap:12px}.table-heading h2{font-size:28px}.small{font-size:9px;padding:9px}.board-grid{gap:6px;max-width:100%}.playing-card{width:39px;height:55px}.shared-row{gap:10px;flex-wrap:wrap}.game-controls{align-items:stretch;flex-direction:column}.game-controls .primary-button{width:100%}footer{font-size:8px;gap:12px}.top-actions{font-size:8px}}
+
+
+/* Subtle game motion: deliberate card dealing, flipping and reveal beats. */
+@keyframes cardDeal {
+  0% { opacity:0; transform:translateY(-16px) rotate(-3deg) scale(.94); }
+  70% { opacity:1; transform:translateY(2px) rotate(.5deg) scale(1.015); }
+  100% { opacity:1; transform:translateY(0) rotate(0) scale(1); }
+}
+@keyframes cardFlipIn {
+  0% { opacity:.45; transform:perspective(700px) rotateY(88deg) scale(.96); }
+  100% { opacity:1; transform:perspective(700px) rotateY(0) scale(1); }
+}
+@keyframes selectedReveal {
+  0% { transform:perspective(700px) rotateY(88deg) scale(.94); filter:brightness(.7); }
+  65% { transform:perspective(700px) rotateY(-5deg) scale(1.035); filter:brightness(1.2); }
+  100% { transform:perspective(700px) rotateY(0) scale(1); filter:brightness(1); }
+}
+@keyframes timerPulse {
+  0%,100% { color:#e0c58b; text-shadow:0 0 0 transparent; }
+  50% { color:#ffe0a0; text-shadow:0 0 13px #e3bc6d88; }
+}
+.board-deal .board-card { animation:cardDeal .48s cubic-bezier(.2,.7,.2,1) both; }
+.board-card.face-up { animation:cardFlipIn .38s ease-out both; }
+.board-card.reveal-card { animation:selectedReveal .58s cubic-bezier(.2,.8,.2,1) both; }
+.board-card { transition:transform .18s ease, filter .18s ease, outline-color .18s ease; }
+.board-card:not(:disabled):hover { transform:translateY(-3px); filter:brightness(1.08); }
+.card-back { transition:background .2s ease, box-shadow .2s ease; }
+.board-card.chosen .card-back { box-shadow:0 0 0 2px #e4c477,0 0 18px #d4b36a55; }
+.timer.urgent { animation:timerPulse .8s ease-in-out infinite; color:#ffe0a0; }
+.deal-in { animation:cardDeal .5s cubic-bezier(.2,.7,.2,1) both; }
+.phase-banner { display:flex; justify-content:space-between; gap:10px; max-width:470px; margin:22px auto 0; color:#d8cba9; font:10px 'DM Mono'; letter-spacing:.7px; text-transform:uppercase; }
+.error-box { margin:14px auto; padding:12px 14px; max-width:700px; border:1px solid #b96c5c77; background:#6d2d251f; color:#efb6a8; font-size:11px; line-height:1.6; }
+.subtle { color:#9ba895; font-size:10px; }
+.heading-actions { display:flex; align-items:center; gap:12px; }
+.presence { width:7px; height:7px; border-radius:50%; flex:none; }
+.presence.online { background:#8eb88d; box-shadow:0 0 8px #8eb88d88; }
+.presence.offline { background:#657064; }
+.ready-tag { color:#9fc99c !important; }
+.selection-summary { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; margin:17px auto 0; max-width:470px; }
+.selection-summary span { background:#0e2419aa; border:1px solid #c5a66b33; border-radius:3px; padding:8px 10px; color:#e0d5b9; font-size:10px; }
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; }
+}
+@media(max-width:720px) {
+  .heading-actions { flex-wrap:wrap; justify-content:flex-end; }
+  .phase-banner { font-size:9px; }
+}
+
+@keyframes cardBackFlip {
+  0% { opacity:.7; transform:perspective(700px) rotateY(-55deg) scale(.96); }
+  100% { opacity:1; transform:perspective(700px) rotateY(0) scale(1); }
+}
+@keyframes phaseFade {
+  from { opacity:0; transform:translateY(5px); }
+  to { opacity:1; transform:translateY(0); }
+}
+.board-card.face-down .card-back { animation:cardBackFlip .34s ease-out both; }
+.phase-banner { animation:phaseFade .35s ease-out both; }
