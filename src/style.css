@@ -177,3 +177,28 @@ button,input,select{font:inherit}button{cursor:pointer}.app-shell{max-width:1240
 .presence{flex:none}
 .presence.online{background:#55c878;box-shadow:0 0 8px #55c87888}
 .presence.offline{background:#d65c56;box-shadow:0 0 8px #d65c5688}
+
+
+/* V2.4.11 — host-only waiting-room player management */
+.player-row{position:relative;flex-wrap:wrap}
+.player-name-action{display:block;min-width:0;text-align:left;background:transparent;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.player-name-action small{color:#c5a66b;font:8px 'DM Mono',monospace;letter-spacing:.5px;margin-top:3px}
+.player-name-action:hover,.player-name-action.management-open{color:#f0d69b}
+.player-name-action:disabled{opacity:.5;cursor:wait}
+.player-management{display:flex;gap:6px;flex-basis:100%;padding:8px 0 2px 30px}
+.player-management button{display:inline-flex;align-items:center;gap:5px;background:#101b14;border:1px solid #ffffff2b;border-radius:3px;padding:7px 9px;color:#d8c99f;font:8px 'DM Mono',monospace;letter-spacing:.3px;cursor:pointer}
+.player-management button:hover{border-color:#c5a66b;color:#f4dfac}
+.player-management button:disabled{opacity:.4;cursor:not-allowed}
+.player-management .management-kick{border-color:#9b5b5066;color:#e4aaa0}
+.player-management .management-kick:hover{border-color:#d65c56;color:#ffd0c8}
+@media(prefers-reduced-motion:reduce){.player-name-action,.player-management button{transition:none}}
+
+
+/* V2.4.12 — host waiting-room password editor */
+.room-password-editor{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:9px}
+.room-password-editor label{color:#c5a66b;font:8px 'DM Mono',monospace;letter-spacing:1px}
+.room-password-editor input{width:150px;min-width:0;background:#0b1510;border:1px solid #ffffff2b;border-radius:3px;padding:7px 9px;color:#f1eadb;font:11px 'DM Mono',monospace;outline:none}
+.room-password-editor input:focus{border-color:#c5a66b}
+.room-password-editor>span{flex-basis:100%;color:#8d978d;font:8px 'DM Mono',monospace}
+.room-password-editor button{padding:6px 9px}
+@media(max-width:600px){.room-password-editor{gap:6px}.room-password-editor input{width:125px}}

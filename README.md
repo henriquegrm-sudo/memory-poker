@@ -147,11 +147,11 @@ Changes:
 - Returning to a lobby preserves the player's current avatar and readiness; if that avatar was taken while they were away, the server assigns the next available unique avatar.
 
 
-## V2.4.10 — Presence and automatic room cleanup
+## V2.4.12 — Presence and automatic room cleanup
 
 1. Copy `.env.local` from V2.4.8 into this folder.
 2. Run `npm install` and `npm run build`.
-3. In Supabase SQL Editor, run `supabase/v2.4.10-presence-cleanup.sql` once.
+3. In Supabase SQL Editor, run `supabase/v2.4.12-presence-cleanup.sql` once.
 
 Presence rules:
 - Green dot: heartbeat received within the last 20 seconds.
@@ -162,6 +162,20 @@ Presence rules:
 - A pg_cron job is scheduled as a server-side fallback when the extension is available. Room heartbeats and the Home status poll also trigger cleanup.
 
 
-## V2.4.10 presence timing
+## V2.4.12 presence timing
 
-Offline players are marked disconnected after 3 seconds without a server heartbeat. The client heartbeat interval is 1 second to support this shorter threshold. The existing 90-second return window and automatic removal behavior are unchanged. Apply `supabase/v2.4.10-presence-cleanup.sql` in the Supabase SQL Editor.
+Offline players are marked disconnected after 3 seconds without a server heartbeat. The client heartbeat interval is 1 second to support this shorter threshold. The existing 90-second return window and automatic removal behavior are unchanged. Apply `supabase/v2.4.12-presence-cleanup.sql` in the Supabase SQL Editor.
+
+
+## V2.4.12 — waiting-room host management
+
+In the waiting room, the host can select another player's name to reveal two actions:
+- **Transfer host** assigns the host role to that connected player.
+- **Kick player** removes that player from the room using the same server-side removal routine as Leave Game.
+
+Both actions are restricted and validated on the server to the lobby phase. They are unavailable after the match starts. Apply `supabase/v2.4.12-host-management.sql` in the Supabase SQL Editor after the previous migrations.
+
+
+## V2.4.12 — waiting-room password management
+
+The host can set, replace, or remove the room password while the room is in the waiting-room lobby. The password is stored as a salted hash; it is never read back into the client. Leave the field blank and save to remove the password. The editor is not shown after the game starts. Apply `supabase/v2.4.12-room-password.sql` in Supabase SQL Editor.
