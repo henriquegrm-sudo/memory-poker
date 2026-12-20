@@ -171,3 +171,9 @@ button,input,select{font:inherit}button{cursor:pointer}.app-shell{max-width:1240
 .room-panel label{display:block;margin:12px 0}
 .room-panel input{width:100%}
 @media(max-width:620px){.return-room-actions{width:100%;flex-direction:column}.return-room-actions button{width:100%;justify-content:center}.room-avatar-picker{padding:12px}}
+
+/* V2.4.9 — server-controlled offline grace countdown */
+.return-room-panel .return-expiry{display:block;margin-top:5px;color:#e3b77c;font:10px 'DM Mono',monospace;letter-spacing:.55px}
+.presence{flex:none}
+.presence.online{background:#55c878;box-shadow:0 0 8px #55c87888}
+.presence.offline{background:#d65c56;box-shadow:0 0 8px #d65c5688}

@@ -145,3 +145,23 @@ Changes:
 - Display name remains on Home. Avatar selection is moved into the waiting room and is unique per connected player.
 
 - Returning to a lobby preserves the player's current avatar and readiness; if that avatar was taken while they were away, the server assigns the next available unique avatar.
+
+
+## V2.4.10 — Presence and automatic room cleanup
+
+1. Copy `.env.local` from V2.4.8 into this folder.
+2. Run `npm install` and `npm run build`.
+3. In Supabase SQL Editor, run `supabase/v2.4.10-presence-cleanup.sql` once.
+
+Presence rules:
+- Green dot: heartbeat received within the last 20 seconds.
+- Red dot: no heartbeat for 20 seconds; player remains recoverable.
+- Each player's return deadline is `last_seen_at + 90 seconds`, calculated using the database clock.
+- The Home screen polls `get_room_return_status` and displays that player's remaining grace period.
+- At expiry, the server removes the player using the same internal removal routine as manual **Leave Game**, including vote/selection cleanup, host transfer and one-player game-end handling.
+- A pg_cron job is scheduled as a server-side fallback when the extension is available. Room heartbeats and the Home status poll also trigger cleanup.
+
+
+## V2.4.10 presence timing
+
+Offline players are marked disconnected after 3 seconds without a server heartbeat. The client heartbeat interval is 1 second to support this shorter threshold. The existing 90-second return window and automatic removal behavior are unchanged. Apply `supabase/v2.4.10-presence-cleanup.sql` in the Supabase SQL Editor.

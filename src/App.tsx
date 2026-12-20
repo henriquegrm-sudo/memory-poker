@@ -21,6 +21,7 @@ export default function App() {
   const [rounds,setRounds] = useState('10')
   const [roomId,setRoomId] = useState<string|null>(null)
   const [savedRoomId,setSavedRoomId] = useState<string|null>(null)
+  const [returnSeconds,setReturnSeconds] = useState<number|null>(null)
   const [userId,setUserId] = useState<string|null>(null)
   const [room,setRoom] = useState<Room|null>(null)
   const [players,setPlayers] = useState<Player[]>([])
@@ -78,6 +79,39 @@ export default function App() {
       else {selectedRef.current=[];setSelected([]);setLastHovered(null);latestHoveredRef.current=null;setLocked(false)}
     } else if(!rd) {selectedRef.current=[];setSelected([]);setLastHovered(null);latestHoveredRef.current=null;setLocked(false)}
   },[userId])
+
+  // The return grace period is calculated by Postgres, not the browser clock.
+  // Polling this RPC also triggers server-side expiry cleanup if this player is
+  // the only browser still open after leaving the room view.
+  useEffect(()=>{
+    if(!savedRoomId||roomId||!supabase||!userId){
+      setReturnSeconds(null)
+      return
+    }
+    let alive=true
+    let inFlight=false
+    const tick=async()=>{
+      if(inFlight)return
+      inFlight=true
+      try{
+        const {data,error:e}=await supabase!.rpc('get_room_return_status',{p_room_id:savedRoomId})
+        if(e)throw e
+        if(!alive)return
+        if(!data?.member){
+          window.localStorage.removeItem(`memory-poker-active-room:${userId}`)
+          setSavedRoomId(null)
+          setReturnSeconds(null)
+        }else{
+          setReturnSeconds(Math.max(0,Number(data.remaining_seconds??0)))
+        }
+      }catch(e){
+        if(alive)setError(errText(e))
+      }finally{inFlight=false}
+    }
+    void tick()
+    const timer=window.setInterval(()=>{void tick()},1000)
+    return()=>{alive=false;window.clearInterval(timer)}
+  },[savedRoomId,roomId,userId])
 
   // Restore the player's authentication identity, but always start at Home.
   // Players can explicitly rejoin a room using its invite code.
@@ -164,7 +198,7 @@ export default function App() {
   useEffect(()=>{
     if(!roomId||!supabase||!userId)return
     const beat=()=>{supabase!.rpc('heartbeat_room',{p_room_id:roomId}).then(({error:e})=>{if(e&&e.message.includes('not in this room')){setError('Your room membership has ended. Please join again.')}})}
-    beat();const id=window.setInterval(beat,5000)
+    beat();const id=window.setInterval(beat,1000)
     return()=>window.clearInterval(id)
   },[roomId,userId])
 
@@ -293,7 +327,7 @@ export default function App() {
   return <main className="app-shell">
     <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><Spade size={21}/></span><span>MEMORY <b>POKER</b></span></a><div className="top-actions"><span className="online-dot"/> LIVE TABLES <button className="icon-button" onClick={()=>setSound(!sound)} aria-label="Toggle sound">{sound?<Volume2 size={18}/>:<VolumeX size={18}/>}</button></div></header>
     {!room ? <section className="home"><div className="eyebrow">THE PRIVATE MEMORY CLUB</div><h1>Remember what<br/><em>they forgot.</em></h1><p className="intro">A game of memory, poker instinct and nerve. Gather your people around a private table.</p>
-      {savedRoomId&&<div className="return-room-panel"><div><strong>YOU HAVE A GAME IN PROGRESS</strong><span>Your previous table is saved. Return without losing your place.</span></div><div className="return-room-actions"><button className="primary-button" disabled={busy} onClick={returnToGameRoom}><DoorOpen size={17}/> Return to Game Room</button><button className="secondary-button leave-game-button" disabled={busy} onClick={leaveGamePermanently}><LogOut size={15}/> Leave Game</button></div></div>}<div className="entry-grid"><section className="panel profile-panel"><div className="panel-label">YOUR PLAYER</div><label>Display name<input value={name} maxLength={18} onChange={e=>setName(e.target.value)}/></label><p className="avatar-hint">Choose your avatar after entering the waiting room.</p></section>
+      {savedRoomId&&<div className="return-room-panel"><div><strong>YOU HAVE A GAME IN PROGRESS</strong><span>Your previous table is saved. Return without losing your place.</span><span className="return-expiry">Automatic removal in {returnSeconds===null?'checking…':`${String(Math.floor(returnSeconds/60)).padStart(2,'0')}:${String(returnSeconds%60).padStart(2,'0')}`}</span></div><div className="return-room-actions"><button className="primary-button" disabled={busy} onClick={returnToGameRoom}><DoorOpen size={17}/> Return to Game Room</button><button className="secondary-button leave-game-button" disabled={busy} onClick={leaveGamePermanently}><LogOut size={15}/> Leave Game</button></div></div>}<div className="entry-grid"><section className="panel profile-panel"><div className="panel-label">YOUR PLAYER</div><label>Display name<input value={name} maxLength={18} onChange={e=>setName(e.target.value)}/></label><p className="avatar-hint">Choose your avatar after entering the waiting room.</p></section>
       <section className="panel room-panel"><div className="panel-label">CREATE A PRIVATE ROOM</div><label>Room name<input value={createRoomName} maxLength={30} onChange={e=>setCreateRoomName(e.target.value)} placeholder="e.g. Friday Night Poker"/></label><label>Room password <span className="optional">OPTIONAL</span><input type="password" value={createRoomPassword} maxLength={64} onChange={e=>setCreateRoomPassword(e.target.value)} placeholder="Set a password for your friends"/></label><button className="primary-button" disabled={busy} onClick={createRoom}><Plus size={17}/> Create a private room</button><div className="or"><span/> OR <span/></div><div className="panel-label">JOIN AN EXISTING ROOM</div><label>Room code<input placeholder="e.g. K7P2Q" value={roomCode} onChange={e=>setRoomCode(e.target.value.toUpperCase())}/></label><label>Room password <span className="optional">IF REQUIRED</span><input type="password" placeholder="If the host set one" value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="secondary-button" disabled={busy} onClick={joinRoom}><DoorOpen size={17}/> Join room</button></section></div>
       {error&&<div className="error-box">{error}</div>}<div className="footnote"><Shield size={14}/> Private rooms · 2–8 players · No entry fee, ever</div></section>
     : <section className="table-view"><div className="table-heading"><div><div className="eyebrow">PRIVATE TABLE · ROUND {room.current_round||0}</div><h2>{room.room_name||'Private Table'} <em className="room-code">{room.code.split("").map((char,i)=><span key={i} className={/\d/.test(char)?"room-code-digit":""}>{char}</span>)}</em></h2></div><div className="heading-actions"><button className="secondary-button small" onClick={()=>{navigator.clipboard?.writeText(room.code);setNotice('Room code copied.')}}><Copy size={15}/> Copy invite code</button><button className="text-button" onClick={leave}><DoorOpen size={14}/> Home</button></div></div>
@@ -316,7 +350,7 @@ export default function App() {
             {phase==='select'?<button className="primary-button" disabled={selected.length!==2||locked||busy} onClick={lockIn}>{locked?'Locked in':'Lock in selections'} <Check size={15}/></button>:phase==='reveal'?<span className="subtle">Next round starts automatically in {seconds} seconds…</span>:null} {room.round_limit===100&&['memorize','select','reveal'].includes(phase)&&!room.final_round_number&&<button className={'secondary-button small last-round-button '+(myPlayer?.last_round_vote?'vote-active':'')} disabled={busy} onClick={toggleLastRoundVote}>{myPlayer?.last_round_vote?'Remove Last-Round Vote':'Vote for Last Round'} <span className="vote-count">{voteCount}/{voteThreshold}</span></button>}</div>
           {phase==='reveal'&&<div className="selection-summary">{playerSelections.map(s=>{const p=players.find(x=>x.user_id===s.user_id);return <span key={s.user_id}>{p?.avatar} {p?.display_name}: {s.positions.map(n=>round.board[n-1]?.rank+round.board[n-1]?.suit).join(' · ')}</span>})}</div>}
         </>:<div className="waiting"><RefreshCw/><p>Loading round…</p></div>}
-      </section><aside className="players-panel"><div className="panel-label"><Users size={14}/> PLAYERS · {players.length}/8</div>{players.map(p=><div className={'player-row '+(phase==='reveal'&&p.user_id===roundWinnerId?'round-winner-player':'')} key={p.user_id}><span className="player-avatar">{p.avatar}</span><span className="player-name">{p.display_name}{p.user_id===userId&&<small>YOU</small>}{p.is_ready&&phase==='lobby'&&<small className="ready-tag">READY</small>}{p.last_round_vote&&<small className="vote-tag" title="Voted for the last round">✦ VOTED</small>}{phase==='reveal'&&p.user_id===roundWinnerId&&<small className="round-winner-tag">ROUND WINNER</small>}</span><b>{p.points}</b>{p.user_id===room.host_id&&<Crown size={15} className="crown"/>}<span className={'presence '+(p.is_connected?'online':'offline')}/></div>)}<div className="players-note">{players.length<2?'Waiting for friends to join…':`${players.filter(p=>p.is_connected).length} players connected`}</div></aside></div>
+      </section><aside className="players-panel"><div className="panel-label"><Users size={14}/> PLAYERS · {players.length}/8</div>{players.map(p=><div className={'player-row '+(phase==='reveal'&&p.user_id===roundWinnerId?'round-winner-player':'')} key={p.user_id}><span className="player-avatar">{p.avatar}</span><span className="player-name">{p.display_name}{p.user_id===userId&&<small>YOU</small>}{p.is_ready&&phase==='lobby'&&<small className="ready-tag">READY</small>}{p.last_round_vote&&<small className="vote-tag" title="Voted for the last round">✦ VOTED</small>}{phase==='reveal'&&p.user_id===roundWinnerId&&<small className="round-winner-tag">ROUND WINNER</small>}</span><b>{p.points}</b>{p.user_id===room.host_id&&<Crown size={15} className="crown"/>}<span className={'presence '+(p.is_connected?'online':'offline')} title={p.is_connected?'Online':'Offline / reconnecting'} aria-label={p.is_connected?'Online':'Offline / reconnecting'}/></div>)}<div className="players-note">{players.length<2?'Waiting for friends to join…':`${players.filter(p=>p.is_connected).length} players connected`}</div></aside></div>
       <p className="demo-warning">Live multiplayer lobby · Server-timed phases · Private selections · Anonymous player sessions</p>
     </section>}
     <footer><span>MEMORY POKER © 2026</span><span>PLAY SHARP. TRUST YOUR MEMORY.</span></footer>
