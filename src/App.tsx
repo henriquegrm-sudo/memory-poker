@@ -35,6 +35,9 @@ export default function App() {
   const [lastHovered,setLastHovered] = useState<number|null>(null)
   const [seconds,setSeconds] = useState(0)
   const [sound,setSound] = useState(true)
+  const [effectsEnabled,setEffectsEnabled] = useState(()=>window.localStorage.getItem('memory-poker-effects')!=='off')
+  const [revealBanner,setRevealBanner] = useState<'winner'|'tie'|null>(null)
+  const [matchBanner,setMatchBanner] = useState<'champion'|'defeat'|'draw'|null>(null)
   const [busy,setBusy] = useState(false)
   const [notice,setNotice] = useState('Create a room or join your friends.')
   const [error,setError] = useState('')
@@ -43,6 +46,29 @@ export default function App() {
   const isHost = !!room && room.host_id===userId
   const myPlayer = players.find(p=>p.user_id===userId)
   const mySelection = round?.result?.selections?.find(s=>s.user_id===userId)?.positions ?? []
+
+  useEffect(()=>{
+    window.localStorage.setItem('memory-poker-effects',effectsEnabled?'on':'off')
+  },[effectsEnabled])
+
+  useEffect(()=>{
+    if(room?.phase!=='finished'||!userId||players.length===0){setMatchBanner(null);return}
+    const highScore=Math.max(...players.map(player=>player.points))
+    const leaders=players.filter(player=>player.points===highScore)
+    if(leaders.length>1){setMatchBanner('draw');return}
+    setMatchBanner(leaders[0]?.user_id===userId?'champion':'defeat')
+  },[room?.phase,room?.id,userId,players])
+
+  useEffect(()=>{
+    if(room?.phase!=='reveal'||!round?.result)return
+    const winnerId=round.result.winner_id||round.winner_id||null
+    const isTie=!!round.result.tied
+    const isWinner=!!winnerId&&winnerId===userId
+    if(!isTie&&!isWinner){setRevealBanner(null);return}
+    setRevealBanner(isTie?'tie':'winner')
+    const timer=window.setTimeout(()=>setRevealBanner(null),2000)
+    return ()=>window.clearTimeout(timer)
+  },[room?.phase,round?.id,round?.result?.tied,round?.result?.winner_id,round?.winner_id,userId])
 
   const ensureAuth = useCallback(async () => {
     if (!supabase) throw new Error('Supabase is not configured. Check your local .env.local file or Netlify environment variables.')
@@ -359,8 +385,11 @@ export default function App() {
   const topScore=players.length?Math.max(...players.map(p=>p.points)):0
   const matchLeaders=players.filter(p=>p.points===topScore)
 
-  return <main className="app-shell">
-    <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><Spade size={21}/></span><span>MEMORY <b>POKER</b></span></a><div className="top-actions"><span className="online-dot"/> LIVE TABLES <button className="icon-button" onClick={()=>setSound(!sound)} aria-label="Toggle sound">{sound?<Volume2 size={18}/>:<VolumeX size={18}/>}</button></div></header>
+  return <main className={"app-shell "+(effectsEnabled&&phase==="select"&&seconds>0&&seconds<=3?"selection-danger-active":"")}>
+    <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><Spade size={21}/></span><span>MEMORY <b>POKER</b></span></a><div className="top-actions"><span className="online-dot"/> LIVE TABLES <button className="icon-button" onClick={()=>setSound(!sound)} aria-label="Toggle sound" title="Toggle sound">{sound?<Volume2 size={18}/>:<VolumeX size={18}/>}</button><button className={"icon-button effects-toggle "+(!effectsEnabled?"effects-off":"")} onClick={()=>setEffectsEnabled(!effectsEnabled)} aria-label={effectsEnabled?"Turn visual effects off":"Turn visual effects on"} title={effectsEnabled?"Visual effects on — click to disable":"Visual effects off — click to enable"}><span className="effects-glyph">✧</span></button></div></header>
+    {effectsEnabled&&phase==="select"&&seconds>0&&seconds<=3&&<div className="selection-danger-overlay" aria-hidden="true"/>}
+    {effectsEnabled&&revealBanner&&<div className={"reveal-announcement "+(revealBanner==="tie"?"tie-announcement":"winner-announcement")} role="status"><span>{revealBanner==="tie"?"TIE":"WINNER"}</span></div>}
+    {effectsEnabled&&phase==="finished"&&matchBanner&&<div className={"match-finale "+matchBanner+"-finale"} role="status" aria-live="polite"><div className="finale-backdrop"/>{matchBanner==="champion"&&<div className="finale-confetti" aria-hidden="true">{Array.from({length:36},(_,i)=><i key={i} style={{"--i":i,"--x":`${(i*47)%100}%`,"--delay":`${(i%9)*-0.17}s`,"--h":`${(i*41)%360}deg`} as React.CSSProperties}/>)}</div>}<div className="finale-content"><span className="finale-symbol">{matchBanner==="champion"?"♛":matchBanner==="draw"?"✦":"♠"}</span><strong>{matchBanner==="champion"?"CHAMPION":matchBanner==="draw"?"MATCH DRAW":"DEFEAT"}</strong><span>{matchBanner==="champion"?"THE TABLE IS YOURS":matchBanner==="draw"?"AN EVENLY MATCHED TABLE": "THE NEXT HAND IS YOURS TO WIN"}</span></div></div>}
     {!room ? <section className="home"><div className="eyebrow">THE PRIVATE MEMORY CLUB</div><h1>Remember what<br/><em>they forgot.</em></h1><p className="intro">A game of memory, poker instinct and nerve. Gather your people around a private table.</p>
       {savedRoomId&&<div className="return-room-panel"><div><strong>YOU HAVE A GAME IN PROGRESS</strong><span>Your previous table is saved. Return without losing your place.</span><span className="return-expiry">Automatic removal in {returnSeconds===null?'checking…':`${String(Math.floor(returnSeconds/60)).padStart(2,'0')}:${String(returnSeconds%60).padStart(2,'0')}`}</span></div><div className="return-room-actions"><button className="primary-button" disabled={busy} onClick={returnToGameRoom}><DoorOpen size={17}/> Return to Game Room</button><button className="secondary-button leave-game-button" disabled={busy} onClick={leaveGamePermanently}><LogOut size={15}/> Leave Game</button></div></div>}<div className="entry-grid"><section className="panel profile-panel"><div className="panel-label">YOUR PLAYER</div><label>Display name<input value={name} maxLength={18} onChange={e=>setName(e.target.value)}/></label><p className="avatar-hint">Choose your avatar after entering the waiting room.</p></section>
       <section className="panel room-panel"><div className="panel-label">CREATE A PRIVATE ROOM</div><label>Room name<input value={createRoomName} maxLength={30} onChange={e=>setCreateRoomName(e.target.value)} placeholder="e.g. Friday Night Poker"/></label><label>Room password <span className="optional">OPTIONAL</span><input type="password" value={createRoomPassword} maxLength={64} onChange={e=>setCreateRoomPassword(e.target.value)} placeholder="Set a password for your friends"/></label><button className="primary-button" disabled={busy} onClick={createRoom}><Plus size={17}/> Create a private room</button><div className="or"><span/> OR <span/></div><div className="panel-label">JOIN AN EXISTING ROOM</div><label>Room code<input placeholder="e.g. K7P2Q" value={roomCode} onChange={e=>setRoomCode(e.target.value.toUpperCase())}/></label><label>Room password <span className="optional">IF REQUIRED</span><input type="password" placeholder="If the host set one" value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="secondary-button" disabled={busy} onClick={joinRoom}><DoorOpen size={17}/> Join room</button></section></div>
