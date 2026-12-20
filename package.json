@@ -1,9 +1,13 @@
 {
   "name": "memory-poker",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.4.3",
   "type": "module",
-  "scripts": { "dev": "vite", "build": "tsc -b && vite build", "preview": "vite preview" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview"
+  },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
     "lucide-react": "^0.468.0",

@@ -64,3 +64,23 @@ button,input,select{font:inherit}button{cursor:pointer}.app-shell{max-width:1240
 }
 .board-card.face-down .card-back { animation:cardBackFlip .34s ease-out both; }
 .phase-banner { animation:phaseFade .35s ease-out both; }
+
+/* V2.4 lobby start and final match presentation */
+.start-button{margin-top:14px;min-width:190px;box-shadow:0 8px 24px #c5a66b22;animation:softRise .45s ease both}
+.endgame{width:min(620px,100%);margin:22px auto 8px;text-align:center;animation:phaseFade .5s ease both}
+.endgame-kicker{font:10px 'DM Mono',monospace;letter-spacing:3px;color:#c5a66b}
+.endgame h3{font:500 clamp(30px,5vw,42px) 'Playfair Display',serif;margin:10px 0 4px;color:#f0eadb}
+.endgame-subtitle{color:#aab5a7;font-size:12px;margin:0 0 22px}
+.final-scoreboard{background:#0d2519a8;border:1px solid #c5a66b44;border-radius:5px;padding:8px 18px;margin:0 auto 24px;max-width:460px}
+.final-player{display:flex;align-items:center;gap:12px;padding:12px 3px;border-bottom:1px solid #ffffff12;text-align:left}
+.final-player:last-child{border-bottom:0}.final-player.top-player{color:#f0d79d}
+.final-avatar{font-size:22px}.final-name{flex:1;font-size:12px}.final-name small{display:block;color:#c5a66b;font:8px 'DM Mono',monospace;letter-spacing:1px;margin-top:4px}
+.final-player strong{font:20px 'DM Mono',monospace;color:#e5cb91}.point-label{font:8px 'DM Mono',monospace;color:#8f9b8e;letter-spacing:1px}
+.history-heading{font:10px 'DM Mono',monospace;letter-spacing:2px;color:#c5a66b;text-align:left;margin:0 auto 10px;max-width:560px}
+.round-history{max-height:240px;overflow:auto;background:#0d251988;border:1px solid #ffffff18;border-radius:4px;padding:4px 14px;text-align:left}
+.history-row{display:grid;grid-template-columns:78px minmax(90px,1fr) minmax(90px,1fr);gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #ffffff10;font-size:10px}
+.history-row:last-child{border-bottom:0}.history-round{font:9px 'DM Mono',monospace;color:#879486}.history-winner{color:#ead6a8}.history-hand{color:#c3cbbd;text-align:right;font-size:9px}
+.history-hands{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px 12px;color:#aeb8aa;font-size:9px;padding-left:78px}
+.endgame-actions{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin:22px auto 0}
+@keyframes softRise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:720px){.endgame{margin-top:15px}.history-row{grid-template-columns:65px 1fr;gap:5px}.history-hand{grid-column:2;text-align:left}.history-hands{padding-left:65px}.final-scoreboard{padding:6px 12px}.endgame-actions>*{flex:1}}

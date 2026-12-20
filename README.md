@@ -1,59 +1,90 @@
-# Memory Poker — multiplayer build
+# Memory Poker V2.4 — multiplayer lobby and match results
 
-This version replaces the local demo lobby with Supabase-backed rooms, player lists,
-server-timestamped phases, private draft selections and lock-in. The board reveal,
-selection reveal and countdown animations are included.
+This release builds on V2.3. It adds a reliable latest-hover fallback, a host-controlled
+start after all connected players are ready, poker hand evaluation and round scoring,
+a match-complete screen, round-by-round results, and a same-room rematch option.
 
-## Before running
+## Required Supabase migrations
 
-1. In Supabase, open **Authentication → Providers** and enable **Anonymous Sign-Ins**.
-   This is required for temporary player identities.
-2. In Supabase SQL Editor, run `supabase/multiplayer.sql` once. This is a migration
-   on top of the original `schema.sql`; do not rerun the original schema.
-3. Ensure your local `.env.local` contains:
-   ```
-   VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-   VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY
-   ```
-4. Install and run:
-   ```
-   npm install
-   npm run dev
-   ```
+Run these in order in the existing Supabase project (only run each migration once):
 
-## Multiplayer test
+1. `supabase/schema.sql` — original database foundation, only if not already applied.
+2. `supabase/multiplayer.sql` — multiplayer tables/RPCs, already applied in the previous release.
+3. `supabase/v2.3-round-transition-fix.sql` — server reveal deadline and automatic round progression.
+4. `supabase/v2.4-lobby-results.sql` — host start, latest-hover fallback, poker evaluation/scoring and rematch reset.
 
-- Open the local site in two separate browsers (or one normal and one private window).
-- Create a room in the first browser.
-- Copy the five-character room code.
-- Join using that code in the second browser.
-- Both players click **I'm ready**. The first round starts automatically.
-- The 16-card board is shown for 20 seconds, then the 20-second selection phase begins.
-- Select two cards and click **Lock in selections**. When every connected player locks in,
-  the server advances immediately to the reveal. If time expires, the server fills missing
-  choices using the saved last-hovered position where available and random valid positions
-  for remaining slots.
+For an existing V2.3 installation, apply **only** `v2.4-lobby-results.sql` now.
 
-## Important implementation notes
+## Environment
 
-- Room creation/joining and phase changes are Supabase RPC calls.
-- Room/player/round changes are subscribed to through Supabase Realtime, with a light
-  polling fallback.
-- Phase deadlines are written by Postgres. Browsers display the remaining time against
-  that timestamp and ask the server to advance after the deadline; the server validates
-  the deadline and performs the transition.
-- Private selections are only readable by their owner before reveal. The server writes
-  the public selection summary into `rounds.result` at reveal.
-- A heartbeat marks inactive browser sessions offline after 20 seconds. If all browsers
-  close during a timed phase, the phase advances when a player reconnects; no always-on
-  scheduled worker is configured in this starter.
-- Poker hand evaluation, winner scoring, full match history UI, host kick controls and
-  Google sign-in remain the next development stage. This build implements the real lobby
-  and the timed selection/reveal foundation, not the entire finished game.
-- The Netlify site can be public independently of the GitHub repository visibility.
-  Review Netlify site access controls before sharing the URL with friends.
+Create `.env.local` in this project folder (do not commit it):
+
+```env
+VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY
+```
+
+Install and run:
+
+```bash
+npm install
+npm run build
+npm run dev
+```
+
+## V2.4 gameplay
+
+- New sessions open at the initial create/join screen; the previous room is not automatically restored.
+- Players join by room code and mark themselves ready.
+- The host must press **Start Game** once all connected players are ready.
+- Memorisation is 20 seconds; selection is 20 seconds.
+- The latest card entered by the mouse/touch pointer is stored as the timeout fallback candidate. Writes are serialized so an earlier, slower request cannot overwrite a later hover.
+- At timeout, the server uses the latest hovered card if it is not already selected. With one selected card, it uses the hovered card as the second choice when distinct; otherwise it randomises a valid remaining card. Duplicate selections are prevented.
+- Players can lock two selections. The reveal starts early once every connected player has locked in.
+- Reveals last 10 seconds, then the next round starts automatically. After the final round, the match-complete screen shows scores and each round's winner and hand category.
+- The host can start a fresh match in the same room. Players remain in the room and ready up again.
+
+## Important notes
+
+- Poker hands are evaluated from each player's two selected board cards plus the three shared cards.
+- A sole round winner receives one point. If the best hands tie, the round is recorded as a tie and no player receives a point.
+- The client only reads each player's own private draft selection. Public round results are written by the database after selection closes.
+- Google sign-in is not yet wired into this release; anonymous sign-in is supported.
+- Host kick controls and other final polish remain future work.
+- Netlify deployment is separate from GitHub repository visibility. Review Netlify access controls before sharing the live URL.
 
 
-## V2.3 round transition fix
+## V2.4.1 selection-flow update
 
-Apply `supabase/v2.3-round-transition-fix.sql` in Supabase SQL Editor after the V2 multiplayer migration. This adds a server-owned 10-second reveal deadline and automatic next-round transition. The client retries expired phase transitions so a small browser/database clock difference cannot permanently stall a phase.
+- Selection phase is now 10 seconds (memorisation remains 20 seconds).
+- The latest hovered/touched card is persisted as the timeout fallback candidate.
+- At timeout: no picks uses the hover candidate plus one random distinct card, or two random cards if no hover exists; one pick uses a different hover candidate or a random second card; two picks are preserved.
+- Clicking a third card replaces the oldest of the two current selections.
+- Hover writes are serialised and completed before polling refreshes read the current player's saved draft.
+- Players can lock exactly two selections; locked selections cannot be changed.
+
+Apply `supabase/v2.4.1-selection-flow.sql` after the V2.4 migration.
+
+
+## V2.4.2 evaluator hotfix
+
+If upgrading from V2.4.1, run `supabase/v2.4.2-evaluator-hotfix.sql` once in the Supabase SQL Editor.
+This replaces the poker hand evaluator and fixes the undefined `c` alias that caused
+`column "c" does not exist` when a selection phase timed out and hand evaluation ran.
+No frontend file replacement is required for this specific database error.
+
+
+## V2.4.3 — room reconnection after refresh
+
+The app now stores the active room id in browser local storage, scoped to the
+current Supabase user id. On reload it restores the persisted Supabase session,
+looks up that user's saved room, reloads room/round/player/selection state, and
+resumes the heartbeat. Explicitly leaving the room clears the saved room id.
+If the saved room no longer exists or membership is no longer visible, the app
+returns to the initial screen and clears the stale pointer. No SQL migration is
+required for this frontend-only change.
+
+
+## V2.4.4 TypeScript fix
+
+Fixes the Supabase nullable-client narrowing error in the session restoration effect by capturing the client after the null guard.
