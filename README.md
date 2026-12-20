@@ -204,3 +204,10 @@ At match completion, visual-effects-enabled players receive a short personal fin
 - Multiple players tied for top score: teal MATCH DRAW screen for everyone.
 
 The finale lasts about four seconds, is shown only when visual effects are enabled, and respects reduced-motion preferences. No game rules, scores, or server logic changed.
+
+
+## V2.4.17 — Public waiting-room browser
+
+The home screen now lists publicly discoverable waiting rooms with room name, password protection status, and connected player count. Selecting an open room joins immediately; selecting a protected room prompts for its password. The directory refreshes automatically every five seconds and excludes games that have started or finished.
+
+Apply `supabase/v2.4.17-public-room-browser.sql` in the Supabase SQL Editor after the existing V2.4.10 and V2.4.12 migrations. This adds the `list_waiting_rooms()` RPC. It returns only waiting-room metadata and a password-protected boolean; password hashes are never returned. Existing 90-second disconnected-player cleanup is preserved.

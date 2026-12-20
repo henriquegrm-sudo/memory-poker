@@ -6,6 +6,7 @@ type Suit = '♠' | '♥' | '♦' | '♣'
 type Card = { rank: string; suit: Suit; red: boolean; id: string }
 type Player = { user_id: string; display_name: string; avatar: string; points: number; is_ready: boolean; is_connected: boolean; last_round_vote: boolean }
 type Room = { id: string; code: string; room_name: string; host_id: string; round_limit: number; current_round: number; final_round_number: number|null; phase: 'lobby'|'memorize'|'select'|'reveal'|'finished'; phase_ends_at: string|null; status: string }
+type PublicRoom = { room_id: string; room_code: string; room_name: string; password_protected: boolean; player_count: number }
 type HandResult = { user_id: string; category: string; score: number }
 type Round = { id: string; round_number: number; board: Card[]; shared_cards: Card[]; winner_id?: string|null; result: { selections?: {user_id:string;positions:number[]}[]; hand_results?: HandResult[]; winner_id?: string|null; tied?: boolean }|null }
 const avatars = ['🦊','🦉','🐺','🦁','🐈‍⬛','🦅','🐻','🐉','🐯','🦄','🐸','🐵','🐼','🐨','🦝','🦔','🐙','🦋','🐬','🦜','🦚','🐧','🐮','🐹']
@@ -43,6 +44,9 @@ export default function App() {
   const [error,setError] = useState('')
   const [managementTarget,setManagementTarget] = useState<string|null>(null)
   const [roomPasswordDraft,setRoomPasswordDraft] = useState('')
+  const [publicRooms,setPublicRooms] = useState<PublicRoom[]>([])
+  const [roomsLoading,setRoomsLoading] = useState(true)
+  const [selectedPublicRoomCode,setSelectedPublicRoomCode] = useState<string|null>(null)
   const isHost = !!room && room.host_id===userId
   const myPlayer = players.find(p=>p.user_id===userId)
   const mySelection = round?.result?.selections?.find(s=>s.user_id===userId)?.positions ?? []
@@ -80,6 +84,37 @@ export default function App() {
     if(!data.user) throw new Error('Could not create a temporary player session.')
     setUserId(data.user.id);return data.user.id
   },[])
+
+  const loadPublicRooms = useCallback(async () => {
+    if(!supabase)return
+    const {data,error:loadError}=await supabase.rpc('list_waiting_rooms')
+    if(loadError)throw loadError
+    setPublicRooms((data||[]) as PublicRoom[])
+  },[])
+
+  useEffect(()=>{
+    if(roomId||!supabase)return
+    let alive=true
+    let inFlight=false
+    const update=async()=>{
+      if(inFlight)return
+      inFlight=true
+      try{
+        await ensureAuth()
+        const {data,error:loadError}=await supabase!.rpc('list_waiting_rooms')
+        if(loadError)throw loadError
+        if(alive)setPublicRooms((data||[]) as PublicRoom[])
+      }catch(e){
+        if(alive)setError(errText(e))
+      }finally{
+        if(alive)setRoomsLoading(false)
+        inFlight=false
+      }
+    }
+    void update()
+    const timer=window.setInterval(()=>{void update()},5000)
+    return()=>{alive=false;window.clearInterval(timer)}
+  },[roomId,ensureAuth])
 
   const refresh = useCallback(async (id:string) => {
     if(!supabase) return
@@ -240,12 +275,26 @@ export default function App() {
       setUserId(uid);window.localStorage.setItem(`memory-poker-active-room:${uid}`,data);setSavedRoomId(data);setRoomId(data);setNotice('Your table is ready. Share the room code with your friends.');await refresh(data)
     }catch(e){setError(errText(e))}finally{setBusy(false)}
   }
-  async function joinRoom(){
-    if(!roomCode.trim()){setError('Enter a room code first.');return}
+  async function joinRoomByCode(code:string,roomPassword:string){
+    if(!code.trim()){setError('Enter a room code first.');return}
     setBusy(true);setError('')
-    try{const uid=await ensureAuth();const {data,error:e}=await supabase!.rpc('join_room',{p_code:roomCode.trim(),p_display_name:name.trim()||'Player',p_avatar:avatar,p_password:password||null});if(e)throw e
-      setUserId(uid);window.localStorage.setItem(`memory-poker-active-room:${uid}`,data);setSavedRoomId(data);setRoomId(data);setNotice('You joined the table. Get ready when everyone is here.');await refresh(data)
+    try{const uid=await ensureAuth();const {data,error:e}=await supabase!.rpc('join_room',{p_code:code.trim(),p_display_name:name.trim()||'Player',p_avatar:avatar,p_password:roomPassword||null});if(e)throw e
+      setUserId(uid);window.localStorage.setItem(`memory-poker-active-room:${uid}`,data);setSavedRoomId(data);setRoomId(data);setSelectedPublicRoomCode(null);setNotice('You joined the table. Get ready when everyone is here.');await refresh(data)
     }catch(e){setError(errText(e))}finally{setBusy(false)}
+  }
+  async function joinRoom(){
+    await joinRoomByCode(roomCode,password)
+  }
+  function choosePublicRoom(listedRoom:PublicRoom){
+    setRoomCode(listedRoom.room_code)
+    setPassword('')
+    setError('')
+    if(listedRoom.password_protected){
+      setSelectedPublicRoomCode(listedRoom.room_code)
+      return
+    }
+    setSelectedPublicRoomCode(null)
+    void joinRoomByCode(listedRoom.room_code,'')
   }
   async function returnToGameRoom(){
     if(!savedRoomId)return
@@ -393,8 +442,17 @@ export default function App() {
     {!room ? <section className="home"><div className="eyebrow">THE PRIVATE MEMORY CLUB</div><h1>Remember what<br/><em>they forgot.</em></h1><p className="intro">A game of memory, poker instinct and nerve. Gather your people around a private table.</p>
       {savedRoomId&&<div className="return-room-panel"><div><strong>YOU HAVE A GAME IN PROGRESS</strong><span>Your previous table is saved. Return without losing your place.</span><span className="return-expiry">Automatic removal in {returnSeconds===null?'checking…':`${String(Math.floor(returnSeconds/60)).padStart(2,'0')}:${String(returnSeconds%60).padStart(2,'0')}`}</span></div><div className="return-room-actions"><button className="primary-button" disabled={busy} onClick={returnToGameRoom}><DoorOpen size={17}/> Return to Game Room</button><button className="secondary-button leave-game-button" disabled={busy} onClick={leaveGamePermanently}><LogOut size={15}/> Leave Game</button></div></div>}<div className="entry-grid"><section className="panel profile-panel"><div className="panel-label">YOUR PLAYER</div><label>Display name<input value={name} maxLength={18} onChange={e=>setName(e.target.value)}/></label><p className="avatar-hint">Choose your avatar after entering the waiting room.</p></section>
       <section className="panel room-panel"><div className="panel-label">CREATE A PRIVATE ROOM</div><label>Room name<input value={createRoomName} maxLength={30} onChange={e=>setCreateRoomName(e.target.value)} placeholder="e.g. Friday Night Poker"/></label><label>Room password <span className="optional">OPTIONAL</span><input type="password" value={createRoomPassword} maxLength={64} onChange={e=>setCreateRoomPassword(e.target.value)} placeholder="Set a password for your friends"/></label><button className="primary-button" disabled={busy} onClick={createRoom}><Plus size={17}/> Create a private room</button><div className="or"><span/> OR <span/></div><div className="panel-label">JOIN AN EXISTING ROOM</div><label>Room code<input placeholder="e.g. K7P2Q" value={roomCode} onChange={e=>setRoomCode(e.target.value.toUpperCase())}/></label><label>Room password <span className="optional">IF REQUIRED</span><input type="password" placeholder="If the host set one" value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="secondary-button" disabled={busy} onClick={joinRoom}><DoorOpen size={17}/> Join room</button></section></div>
+      <section className="public-rooms-panel">
+        <div className="public-rooms-heading"><div><div className="panel-label">OPEN TABLES</div><h2>Waiting rooms</h2><p>Join a table that is gathering players. Games already in progress are not listed.</p></div><button className="rooms-refresh-button" onClick={()=>{setRoomsLoading(true);void loadPublicRooms().catch(e=>setError(errText(e))).finally(()=>setRoomsLoading(false))}} aria-label="Refresh waiting rooms" title="Refresh waiting rooms"><RefreshCw size={15}/></button></div>
+        {roomsLoading?<div className="rooms-empty">Looking for available tables…</div>:publicRooms.length===0?<div className="rooms-empty">No waiting rooms at the moment. Create one and invite your friends.</div>:<div className="public-room-list">{publicRooms.map(listedRoom=><div className="public-room-row" key={listedRoom.room_id}>
+          <div className="public-room-main"><strong>{listedRoom.room_name||'Private Table'}</strong><span className="public-room-code">CODE · {listedRoom.room_code}</span></div>
+          <div className="public-room-meta"><span className={listedRoom.password_protected?'room-protected':'room-open'}>{listedRoom.password_protected?'PASSWORD':'OPEN'}</span><span><Users size={14}/>{listedRoom.player_count}/8</span></div>
+          {selectedPublicRoomCode===listedRoom.room_code?<div className="public-room-password"><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter room password" aria-label="Room password" onKeyDown={e=>{if(e.key==='Enter')void joinRoomByCode(listedRoom.room_code,password)}}/><button className="primary-button" disabled={busy||!password} onClick={()=>void joinRoomByCode(listedRoom.room_code,password)}>Join</button><button className="text-button" onClick={()=>setSelectedPublicRoomCode(null)}>Cancel</button></div>:<button className="secondary-button small" disabled={busy||listedRoom.player_count>=8} onClick={()=>choosePublicRoom(listedRoom)}>{listedRoom.password_protected?'Enter password':'Join table'} <DoorOpen size={14}/></button>}
+        </div>)}</div>}
+      </section>
       {error&&<div className="error-box">{error}</div>}<div className="footnote"><Shield size={14}/> Private rooms · 2–8 players · No entry fee, ever</div></section>
-    : <section className="table-view"><div className="table-heading"><div><div className="eyebrow">PRIVATE TABLE · ROUND {room.current_round||0}</div><h2>{room.room_name||'Private Table'} <em className="room-code">{room.code.split("").map((char,i)=><span key={i} className={/\d/.test(char)?"room-code-digit":""}>{char}</span>)}</em></h2>{isHost&&phase==='lobby'&&<div className="room-password-editor"><label htmlFor="waiting-room-password">ROOM PASSWORD</label><input id="waiting-room-password" type="password" autoComplete="new-password" maxLength={64} placeholder="Set, change or clear" value={roomPasswordDraft} onChange={e=>setRoomPasswordDraft(e.target.value)}/><button className="secondary-button small" disabled={busy} onClick={updateRoomPassword}>Save</button><span>Leave blank and save to remove</span></div>}</div><div className="heading-actions"><button className="secondary-button small" onClick={()=>{navigator.clipboard?.writeText(room.code);setNotice('Room code copied.')}}><Copy size={15}/> Copy invite code</button><button className="text-button" onClick={leave}><DoorOpen size={14}/> Home</button></div></div>
+    : <section className="table-view"><div className="table-heading"><div><div className="eyebrow">PRIVATE TABLE · ROUND {room.current_round||0}</div><h2>{room.room_name||'Private Table'} <em className="room-code">{room.code.split("").map((char,i)=><span key={i} className={/\d/.test(char)?"room-code-digit":""}>{char}</span>)}</em></h2>
+          <div className="match-length-label">MATCH LENGTH · {room.round_limit===100?'UNLIMITED':`${room.round_limit} ROUNDS`}</div>{isHost&&phase==='lobby'&&<div className="room-password-editor"><label htmlFor="waiting-room-password">ROOM PASSWORD</label><input id="waiting-room-password" type="password" autoComplete="new-password" maxLength={64} placeholder="Set, change or clear" value={roomPasswordDraft} onChange={e=>setRoomPasswordDraft(e.target.value)}/><button className="secondary-button small" disabled={busy} onClick={updateRoomPassword}>Save</button><span>Leave blank and save to remove</span></div>}</div><div className="heading-actions"><button className="secondary-button small" onClick={()=>{navigator.clipboard?.writeText(room.code);setNotice('Room code copied.')}}><Copy size={15}/> Copy invite code</button><button className="text-button" onClick={leave}><DoorOpen size={14}/> Home</button></div></div>
       <div className="notice">{room.final_round_number?(phase==="finished"?`THE PLAYERS VOTED FOR THE LAST ROUND · ROUND ${room.final_round_number} WAS THE FINAL ROUND.`:`THE PLAYERS HAVE VOTED · ROUND ${room.final_round_number} WILL BE THE FINAL ROUND.`):notice}</div>{error&&<div className="error-box">{error}</div>}
       <div className="game-layout"><section className="felt">
         <div className="felt-top"><span className="eyebrow">{phase==='lobby'?'WAITING ROOM':phase==='memorize'?'MEMORIZE THE BOARD':phase==='select'?'MAKE YOUR SELECTION':phase==='reveal'?'THE REVEAL':'MATCH COMPLETE'}</span>
