@@ -206,8 +206,54 @@ At match completion, visual-effects-enabled players receive a short personal fin
 The finale lasts about four seconds, is shown only when visual effects are enabled, and respects reduced-motion preferences. No game rules, scores, or server logic changed.
 
 
-## V2.4.17 — Public waiting-room browser
+## V2.5.1 — Public waiting-room browser
 
 The home screen now lists publicly discoverable waiting rooms with room name, password protection status, and connected player count. Selecting an open room joins immediately; selecting a protected room prompts for its password. The directory refreshes automatically every five seconds and excludes games that have started or finished.
 
-Apply `supabase/v2.4.17-public-room-browser.sql` in the Supabase SQL Editor after the existing V2.4.10 and V2.4.12 migrations. This adds the `list_waiting_rooms()` RPC. It returns only waiting-room metadata and a password-protected boolean; password hashes are never returned. Existing 90-second disconnected-player cleanup is preserved.
+Apply `supabase/v2.5.7-public-room-browser.sql` in the Supabase SQL Editor after the existing V2.4.10 and V2.4.12 migrations. This adds the `list_waiting_rooms()` RPC. It returns only waiting-room metadata and a password-protected boolean; password hashes are never returned. Existing 90-second disconnected-player cleanup is preserved.
+
+
+## V2.5.1 audio
+Original procedural ambient music and sound effects are generated locally with the Web Audio API. Music and effects have independent volume sliders and a master mute control. No audio files, external services, or copyrighted recordings are used.
+
+
+## Supabase migration file organisation
+All versioned V2.4.x SQL files are grouped under `supabase/v2.4/`. Core schema and shared SQL files remain directly under `supabase/`.
+
+
+### Music tracks (V2.5.7)
+- `public/audio/waiting-room.wav` — waiting-room music.
+- `public/audio/gameplay.wav` — in-game music.
+- Both tracks loop automatically and crossfade when moving between the waiting room and gameplay. Existing sound-effect controls remain separate.
+
+
+### Audio updates (V2.5.7)
+- Waiting-room music also plays on the homepage.
+- Master mute/unmute and volume changes apply immediately; scene changes retain a short music crossfade.
+- Default music and sound-effects volumes are both 20% for new browser settings.
+- Sound effects use the Web Audio API and remain on their own volume channel.
+
+
+### Sound-effects balance (V2.5.7)
+- Default sound-effects volume is now 60%, while default music volume remains 20%.
+- Existing browser profiles using the previous 20% default for sound effects are migrated to 60%; other manually selected SFX levels are preserved.
+
+
+### Sound-effects loudness (V2.5.7)
+- Increased the generated sound-effect note amplitudes by 4x.
+- Added a dynamics compressor and output gain stage to keep effects prominent while reducing the risk of clipping when multiple notes overlap.
+- The sound-effects volume slider remains independently adjustable; its default remains 60%.
+
+
+### Audio updates (V2.5.7)
+- Default music and sound-effects volumes are both 20% for new settings.
+- Previous 60%/65% default SFX values migrate back to 20%; other custom SFX levels are preserved.
+- Selection countdown sound pulses on each of the final three one-second ticks, matching the red warning pulse.
+- Added a distinct three-note all-players-ready confirmation for the host.
+
+
+### Audio and readiness fixes (V2.5.7)
+- Fixed TypeScript declaration order for the host all-ready notification effect.
+- Replaced the soft winner chime with a brighter layered brass/trumpet-style fanfare.
+- Added a distinct rising sound for all players when the last-round vote reaches its required majority.
+- Default music and SFX volumes remain 20%.

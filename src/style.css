@@ -288,3 +288,23 @@ button,input,select{font:inherit}button{cursor:pointer}.app-shell{max-width:1240
   letter-spacing: 0.13em;
   font-weight: 700;
 }
+
+
+/* V2.4.18 — independent ambient-music and sound-effect controls. */
+.audio-settings-wrap { position: relative; display: inline-flex; }
+.audio-settings-button { font-size: 1.25rem; font-family: Georgia, serif; }
+.audio-settings-panel {
+  position: absolute; z-index: 100; top: calc(100% + 12px); right: 0;
+  width: min(290px, calc(100vw - 32px)); padding: 18px;
+  background: #111a19; border: 1px solid rgba(201,168,104,.34);
+  border-radius: 12px; box-shadow: 0 18px 55px rgba(0,0,0,.48);
+  color: #eee8dc;
+}
+.audio-settings-title { color: #c9a868; font-size: .67rem; letter-spacing: .16em; font-weight: 800; margin-bottom: 15px; }
+.audio-settings-panel label { display: grid; grid-template-columns: 1fr auto; gap: 9px 12px; margin: 12px 0 17px; color: #ddd5c8; font-size: .78rem; }
+.audio-settings-panel label strong { color: #c9a868; font-variant-numeric: tabular-nums; }
+.audio-settings-panel input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: #c9a868; cursor: pointer; }
+.audio-settings-panel p { color: #8f958e; font-size: .68rem; line-height: 1.5; margin: 6px 0 0; }
+@media (max-width: 520px) {
+  .audio-settings-panel { right: -42px; }
+}

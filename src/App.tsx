@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
+import { configureAudio, playSfx, setAmbientScene, unlockAudio } from './lib/audio'
 import { Crown, Copy, Plus, DoorOpen, Shield, Users, Spade, Volume2, VolumeX, Check, LogOut, RefreshCw } from 'lucide-react'
 
 type Suit = '♠' | '♥' | '♦' | '♣'
@@ -35,7 +36,17 @@ export default function App() {
   const hoverWriteRef = useRef<Promise<void>>(Promise.resolve())
   const [lastHovered,setLastHovered] = useState<number|null>(null)
   const [seconds,setSeconds] = useState(0)
-  const [sound,setSound] = useState(true)
+  const [sound,setSound] = useState(()=>window.localStorage.getItem('memory-poker-audio-enabled')!=='off')
+  const [musicVolume,setMusicVolume] = useState(()=>{const saved=window.localStorage.getItem('memory-poker-music-volume');return saved===null||saved==='22'?20:Number(saved)})
+  const [sfxVolume,setSfxVolume] = useState(()=>{const saved=window.localStorage.getItem('memory-poker-sfx-volume');return saved===null||saved==='60'||saved==='65'?20:Number(saved)})
+  const [audioSettingsOpen,setAudioSettingsOpen] = useState(false)
+  const lastCountdownSoundRef = useRef<string|null>(null)
+  const lastRevealSoundRef = useRef<string|null>(null)
+  const lastMatchSoundRef = useRef<string|null>(null)
+  const previousReadyRef = useRef<boolean|null>(null)
+  const previousAllReadyRef = useRef<boolean|null>(null)
+  const previousVoteRef = useRef<boolean|null>(null)
+  const wasMemberRef = useRef(false)
   const [effectsEnabled,setEffectsEnabled] = useState(()=>window.localStorage.getItem('memory-poker-effects')!=='off')
   const [revealBanner,setRevealBanner] = useState<'winner'|'tie'|null>(null)
   const [matchBanner,setMatchBanner] = useState<'champion'|'defeat'|'draw'|null>(null)
@@ -50,10 +61,66 @@ export default function App() {
   const isHost = !!room && room.host_id===userId
   const myPlayer = players.find(p=>p.user_id===userId)
   const mySelection = round?.result?.selections?.find(s=>s.user_id===userId)?.positions ?? []
+  const phase=room?.phase??'lobby'
 
   useEffect(()=>{
     window.localStorage.setItem('memory-poker-effects',effectsEnabled?'on':'off')
   },[effectsEnabled])
+
+  useEffect(()=>{
+    window.localStorage.setItem('memory-poker-audio-enabled',sound?'on':'off')
+    window.localStorage.setItem('memory-poker-music-volume',String(musicVolume))
+    window.localStorage.setItem('memory-poker-sfx-volume',String(sfxVolume))
+    configureAudio(sound?musicVolume/100:0,sound?sfxVolume/100:0)
+  },[sound,musicVolume,sfxVolume])
+
+  useEffect(()=>{
+    const nextScene: 'off'|'lobby'|'game' = !room ? 'lobby' : room.phase==='lobby' ? 'lobby' : ['memorize','select','reveal'].includes(room.phase) ? 'game' : 'off'
+    setAmbientScene(nextScene)
+  },[room?.id,room?.phase])
+
+  useEffect(()=>{
+    if(phase!=='select'||seconds<1||seconds>3||!round?.id)return
+    // Play one distinct pulse on each of the final three timer ticks.
+    const key=`${round.id}:selection-danger:${seconds}`
+    if(lastCountdownSoundRef.current===key)return
+    lastCountdownSoundRef.current=key
+    playSfx('danger')
+  },[phase,seconds,round?.id])
+
+  useEffect(()=>{
+    if(phase!=='reveal'||!round?.id||!round.result)return
+    const key=`${round.id}:round-result`
+    if(lastRevealSoundRef.current===key)return
+    lastRevealSoundRef.current=key
+    const winnerId=round.result.winner_id||round.winner_id||null
+    playSfx(round.result.tied?'tie':winnerId===userId?'winner':winnerId?'loser':'tie')
+  },[phase,round?.id,round?.result?.tied,round?.result?.winner_id,round?.winner_id,userId])
+
+  useEffect(()=>{
+    if(phase!=='finished'||!matchBanner||!room?.id)return
+    const key=`${room.id}:match-result`
+    if(lastMatchSoundRef.current===key)return
+    lastMatchSoundRef.current=key
+    playSfx(matchBanner==='champion'?'winner':matchBanner==='draw'?'tie':'loser')
+  },[phase,matchBanner,room?.id])
+
+  useEffect(()=>{
+    if(!myPlayer)return
+    if(previousReadyRef.current===false&&myPlayer.is_ready)playSfx('ready')
+    previousReadyRef.current=myPlayer.is_ready
+    if(previousVoteRef.current===false&&myPlayer.last_round_vote)playSfx('last-round')
+    previousVoteRef.current=myPlayer.last_round_vote
+  },[myPlayer?.is_ready,myPlayer?.last_round_vote,userId])
+
+
+  useEffect(()=>{
+    if(myPlayer){wasMemberRef.current=true;return}
+    if(wasMemberRef.current&&roomId){
+      wasMemberRef.current=false
+      playSfx('kicked')
+    }
+  },[myPlayer?.user_id,roomId])
 
   useEffect(()=>{
     if(room?.phase!=='finished'||!userId||players.length===0){setMatchBanner(null);return}
@@ -417,12 +484,21 @@ export default function App() {
     }catch(e){setError(errText(e))}finally{setBusy(false)}
   }
 
-  const phase=room?.phase??'lobby'
-  
   const activePlayers=players.filter(p=>p.is_connected)
   const voteCount=activePlayers.filter(p=>p.last_round_vote).length
   const voteThreshold=Math.floor(activePlayers.length/2)+1
+  const previousVotePassedRef=useRef<boolean|null>(null)
+  useEffect(()=>{
+    const passed=activePlayers.length>0&&voteCount>=voteThreshold
+    if(previousVotePassedRef.current===false&&passed)playSfx('vote-passed')
+    previousVotePassedRef.current=passed
+  },[voteCount,voteThreshold,activePlayers.length,room?.id])
   const allReady=activePlayers.length>=2&&activePlayers.every(p=>p.is_ready)
+
+  useEffect(()=>{
+    if(previousAllReadyRef.current===false&&isHost&&allReady)playSfx('all-ready')
+    previousAllReadyRef.current=allReady
+  },[allReady,isHost,room?.id])
   const revealedPositions=useMemo(()=>new Set((round?.result?.selections||[]).flatMap(s=>s.positions)),[round?.result])
   const playerSelections=round?.result?.selections||[]
   const roundWinnerId=round?.result?.winner_id||round?.winner_id||null
@@ -434,8 +510,8 @@ export default function App() {
   const topScore=players.length?Math.max(...players.map(p=>p.points)):0
   const matchLeaders=players.filter(p=>p.points===topScore)
 
-  return <main className={"app-shell "+(effectsEnabled&&phase==="select"&&seconds>0&&seconds<=3?"selection-danger-active":"")}>
-    <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><Spade size={21}/></span><span>MEMORY <b>POKER</b></span></a><div className="top-actions"><span className="online-dot"/> LIVE TABLES <button className="icon-button" onClick={()=>setSound(!sound)} aria-label="Toggle sound" title="Toggle sound">{sound?<Volume2 size={18}/>:<VolumeX size={18}/>}</button><button className={"icon-button effects-toggle "+(!effectsEnabled?"effects-off":"")} onClick={()=>setEffectsEnabled(!effectsEnabled)} aria-label={effectsEnabled?"Turn visual effects off":"Turn visual effects on"} title={effectsEnabled?"Visual effects on — click to disable":"Visual effects off — click to enable"}><span className="effects-glyph">✧</span></button></div></header>
+  return <main onPointerDown={unlockAudio} className={"app-shell "+(effectsEnabled&&phase==="select"&&seconds>0&&seconds<=3?"selection-danger-active":"")}>
+    <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><Spade size={21}/></span><span>MEMORY <b>POKER</b></span></a><div className="top-actions"><span className="online-dot"/> LIVE TABLES <button className="icon-button" onClick={()=>{const next=!sound;configureAudio(next?musicVolume/100:0,next?sfxVolume/100:0);setSound(next)}} aria-label={sound?"Mute all audio":"Enable audio"} title={sound?"Mute all audio":"Enable audio"}>{sound?<Volume2 size={18}/>:<VolumeX size={18}/>}</button><div className="audio-settings-wrap"><button className="icon-button audio-settings-button" onClick={()=>setAudioSettingsOpen(!audioSettingsOpen)} aria-label="Audio settings" title="Audio settings">♫</button>{audioSettingsOpen&&<div className="audio-settings-panel"><div className="audio-settings-title">AUDIO SETTINGS</div><label>Music volume <strong>{musicVolume}%</strong><input type="range" min="0" max="100" value={musicVolume} onChange={e=>setMusicVolume(Number(e.target.value))}/></label><label>Sound effects <strong>{sfxVolume}%</strong><input type="range" min="0" max="100" value={sfxVolume} onChange={e=>setSfxVolume(Number(e.target.value))}/></label><p>Music and effects are original sounds created for Memory Poker.</p></div>}</div><button className={"icon-button effects-toggle "+(!effectsEnabled?"effects-off":"")} onClick={()=>setEffectsEnabled(!effectsEnabled)} aria-label={effectsEnabled?"Turn visual effects off":"Turn visual effects on"} title={effectsEnabled?"Visual effects on — click to disable":"Visual effects off — click to enable"}><span className="effects-glyph">✧</span></button></div></header>
     {effectsEnabled&&phase==="select"&&seconds>0&&seconds<=3&&<div className="selection-danger-overlay" aria-hidden="true"/>}
     {effectsEnabled&&revealBanner&&<div className={"reveal-announcement "+(revealBanner==="tie"?"tie-announcement":"winner-announcement")} role="status"><span>{revealBanner==="tie"?"TIE":"WINNER"}</span></div>}
     {effectsEnabled&&phase==="finished"&&matchBanner&&<div className={"match-finale "+matchBanner+"-finale"} role="status" aria-live="polite"><div className="finale-backdrop"/>{matchBanner==="champion"&&<div className="finale-confetti" aria-hidden="true">{Array.from({length:36},(_,i)=><i key={i} style={{"--i":i,"--x":`${(i*47)%100}%`,"--delay":`${(i%9)*-0.17}s`,"--h":`${(i*41)%360}deg`} as React.CSSProperties}/>)}</div>}<div className="finale-content"><span className="finale-symbol">{matchBanner==="champion"?"♛":matchBanner==="draw"?"✦":"♠"}</span><strong>{matchBanner==="champion"?"CHAMPION":matchBanner==="draw"?"MATCH DRAW":"DEFEAT"}</strong><span>{matchBanner==="champion"?"THE TABLE IS YOURS":matchBanner==="draw"?"AN EVENLY MATCHED TABLE": "THE NEXT HAND IS YOURS TO WIN"}</span></div></div>}
