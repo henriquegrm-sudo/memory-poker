@@ -1,4 +1,4 @@
-# Memory Poker V2.4 — multiplayer lobby and match results
+# Memory Poker V2.4.5 — multiplayer refinements and host-called final round
 
 This release builds on V2.3. It adds a reliable latest-hover fallback, a host-controlled
 start after all connected players are ready, poker hand evaluation and round scoring,
@@ -13,7 +13,7 @@ Run these in order in the existing Supabase project (only run each migration onc
 3. `supabase/v2.3-round-transition-fix.sql` — server reveal deadline and automatic round progression.
 4. `supabase/v2.4-lobby-results.sql` — host start, latest-hover fallback, poker evaluation/scoring and rematch reset.
 
-For an existing V2.3 installation, apply **only** `v2.4-lobby-results.sql` now.
+For an existing V2.4.4 installation, apply **only** `v2.4.5-features.sql` now. This migration adds unique room avatars, ends a room when one connected player remains, and supports the host calling the final round in Unlimited mode.
 
 ## Environment
 
@@ -37,7 +37,7 @@ npm run dev
 - New sessions open at the initial create/join screen; the previous room is not automatically restored.
 - Players join by room code and mark themselves ready.
 - The host must press **Start Game** once all connected players are ready.
-- Memorisation is 20 seconds; selection is 20 seconds.
+- Memorisation is 20 seconds; selection is 10 seconds.
 - The latest card entered by the mouse/touch pointer is stored as the timeout fallback candidate. Writes are serialized so an earlier, slower request cannot overwrite a later hover.
 - At timeout, the server uses the latest hovered card if it is not already selected. With one selected card, it uses the hovered card as the second choice when distinct; otherwise it randomises a valid remaining card. Duplicate selections are prevented.
 - Players can lock two selections. The reveal starts early once every connected player has locked in.
@@ -88,3 +88,60 @@ required for this frontend-only change.
 ## V2.4.4 TypeScript fix
 
 Fixes the Supabase nullable-client narrowing error in the session restoration effect by capturing the client after the null guard.
+
+## V2.4.5 additions
+
+- Room-code digits are red to distinguish them from letters.
+- The avatar picker has 24 options. A new room uses the avatar selected by its creator; a joining player is assigned the first available unique avatar. Existing members retain their avatar on reconnect.
+- During reveal, each selected board card displays the selecting player's avatar. These markers disappear when the next round begins.
+- If a player leaves and only one connected player remains, the room ends and the remaining player sees the end-game screen. Players who leave during an active match are retained as disconnected so their score remains in the final standings.
+- In Unlimited mode, the host can click **Play Last Round** during a match. The next round is marked as the final round and the room displays an announcement to everyone. The match ends after that round's reveal.
+
+
+## V2.4.6 — Round counter and majority last-round vote
+
+1. Copy your existing `.env.local` file from V2.4.5 into this folder.
+2. Run `npm install` and `npm run build`.
+3. In Supabase SQL Editor, run `supabase/v2.4.6-majority-last-round.sql` once.
+4. Test in an Unlimited room with 2, 3, and 4 players:
+   - Every player sees the round counter beneath the timer.
+   - Every player can vote and remove their own vote.
+   - A vote marker appears beside each voter's name.
+   - The threshold is `floor(connected players / 2) + 1`.
+   - When the threshold is reached, everyone sees the final-round announcement.
+   - The following round is the final round.
+
+
+## V2.4.7 — Home entry, round history and winner reveal
+
+- App refresh restores the anonymous/authenticated identity and always opens the Home screen. If the player has not explicitly left their previous room, Home shows a **Return to Game Room** button. Clicking it restores the current phase, round, selections, avatar and host role. The button disappears after the player explicitly chooses Leave (or the saved room no longer exists).
+- Results history displays each round's three shared cards, each player's selected two board cards, hand category and score. These details are read from the existing persisted `rounds.board`, `rounds.shared_cards`, and `rounds.result` fields; no database migration is needed.
+- During reveal, the winner's two selected cards animate beside the three shared cards as a five-card winning combination. Winning cards and the winner's player row receive a gold highlight.
+- Tied rounds show a no-sole-winner message.
+
+Install/update: copy `.env.local` from your existing project, then run `npm install` and `npm run build`. Run `supabase/v2.4.7-home-rejoin.sql` once in Supabase SQL Editor. This updates `join_room` so existing players can explicitly rejoin an active or finished room from Home using the room code; new players still cannot join after a match starts.
+
+
+### V2.4.7 home / return correction
+
+- A refresh or relogin always opens Home first.
+- If the player has not explicitly left their previous room, Home displays **Return to Game Room**.
+- Clicking it reconnects to the saved room and restores the existing game state.
+- Explicitly choosing **Leave** clears the saved room pointer and hides the return button.
+- Existing members can return to password-protected rooms without entering the room password again.
+
+
+## V2.4.8 — Room management
+
+1. Copy `.env.local` from V2.4.7 into this folder.
+2. Run `npm install` and `npm run build`.
+3. In Supabase SQL Editor, run `supabase/v2.4.8-room-management.sql` once.
+
+Changes:
+- The in-room Home action returns to Home without removing room membership.
+- Home shows both **Return to Game Room** and **Leave Game** while a saved membership exists.
+- **Leave Game** permanently removes the player, their active selections and vote, updates stored round summaries, transfers host if needed, and ends a live game if only one connected player remains.
+- Room creation now asks for a room name and optional password. Passwords are stored as bcrypt hashes.
+- Display name remains on Home. Avatar selection is moved into the waiting room and is unique per connected player.
+
+- Returning to a lobby preserves the player's current avatar and readiness; if that avatar was taken while they were away, the server assigns the next available unique avatar.

@@ -4,11 +4,11 @@ import { Crown, Copy, Plus, DoorOpen, Shield, Users, Spade, Volume2, VolumeX, Ch
 
 type Suit = '♠' | '♥' | '♦' | '♣'
 type Card = { rank: string; suit: Suit; red: boolean; id: string }
-type Player = { user_id: string; display_name: string; avatar: string; points: number; is_ready: boolean; is_connected: boolean }
-type Room = { id: string; code: string; host_id: string; round_limit: number; current_round: number; phase: 'lobby'|'memorize'|'select'|'reveal'|'finished'; phase_ends_at: string|null; status: string }
+type Player = { user_id: string; display_name: string; avatar: string; points: number; is_ready: boolean; is_connected: boolean; last_round_vote: boolean }
+type Room = { id: string; code: string; room_name: string; host_id: string; round_limit: number; current_round: number; final_round_number: number|null; phase: 'lobby'|'memorize'|'select'|'reveal'|'finished'; phase_ends_at: string|null; status: string }
 type HandResult = { user_id: string; category: string; score: number }
 type Round = { id: string; round_number: number; board: Card[]; shared_cards: Card[]; winner_id?: string|null; result: { selections?: {user_id:string;positions:number[]}[]; hand_results?: HandResult[]; winner_id?: string|null; tied?: boolean }|null }
-const avatars = ['🦊','🦉','🐺','🦁','🐈‍⬛','🦅','🐻','🐉']
+const avatars = ['🦊','🦉','🐺','🦁','🐈‍⬛','🦅','🐻','🐉','🐯','🦄','🐸','🐵','🐼','🐨','🦝','🦔','🐙','🦋','🐬','🦜','🦚','🐧','🐮','🐹']
 const errText = (e: any) => e?.message || 'Something went wrong. Please try again.'
 
 export default function App() {
@@ -16,8 +16,11 @@ export default function App() {
   const [avatar,setAvatar] = useState('🦊')
   const [roomCode,setRoomCode] = useState('')
   const [password,setPassword] = useState('')
+  const [createRoomName,setCreateRoomName] = useState('Private Table')
+  const [createRoomPassword,setCreateRoomPassword] = useState('')
   const [rounds,setRounds] = useState('10')
   const [roomId,setRoomId] = useState<string|null>(null)
+  const [savedRoomId,setSavedRoomId] = useState<string|null>(null)
   const [userId,setUserId] = useState<string|null>(null)
   const [room,setRoom] = useState<Room|null>(null)
   const [players,setPlayers] = useState<Player[]>([])
@@ -60,7 +63,7 @@ export default function App() {
     ])
     if(r.error) throw r.error
     if(p.error) throw p.error
-    if(!r.data){if(userId)window.localStorage.removeItem(`memory-poker-active-room:${userId}`);setRoomId(null);setRoom(null);setPlayers([]);setRound(null);setRoundHistory([]);return}
+    if(!r.data){if(userId){window.localStorage.removeItem(`memory-poker-active-room:${userId}`);setSavedRoomId(null)}setRoomId(null);setRoom(null);setPlayers([]);setRound(null);setRoundHistory([]);return}
     setRoom(r.data as Room);setPlayers((p.data||[]) as Player[])
     const {data:history,error:re}=await supabase.from('rounds').select('*').eq('room_id',id).order('round_number',{ascending:true})
     if(re) throw re
@@ -76,9 +79,8 @@ export default function App() {
     } else if(!rd) {selectedRef.current=[];setSelected([]);setLastHovered(null);latestHoveredRef.current=null;setLocked(false)}
   },[userId])
 
-  // Restore the signed-in player's active room after a refresh. The anonymous
-  // Supabase session is persisted by the client; the room id is stored per user
-  // so another account in the same browser cannot inherit the previous room.
+  // Restore the player's authentication identity, but always start at Home.
+  // Players can explicitly rejoin a room using its invite code.
   useEffect(()=>{
     const client = supabase
     if(!client)return
@@ -90,15 +92,23 @@ export default function App() {
         const uid=data.session?.user?.id
         if(!uid||cancelled)return
         setUserId(uid)
-        const savedRoomId=window.localStorage.getItem(`memory-poker-active-room:${uid}`)
-        if(savedRoomId) setRoomId(savedRoomId)
+        const rememberedRoomId=window.localStorage.getItem(`memory-poker-active-room:${uid}`)
+        if(rememberedRoomId) setSavedRoomId(rememberedRoomId)
       }catch(e){
         if(!cancelled)setError(errText(e))
       }
     }
     void restoreSession()
     const {data:{subscription}}=client.auth.onAuthStateChange((_event,session)=>{
-      if(!cancelled && session?.user) setUserId(session.user.id)
+      if(cancelled)return
+      if(session?.user){
+        setUserId(session.user.id)
+        const rememberedRoomId=window.localStorage.getItem(`memory-poker-active-room:${session.user.id}`)
+        setSavedRoomId(rememberedRoomId)
+      }else{
+        setUserId(null)
+        setSavedRoomId(null)
+      }
     })
     return()=>{cancelled=true;subscription.unsubscribe()}
   },[])
@@ -162,17 +172,48 @@ export default function App() {
   useEffect(()=>{if(room)setRounds(room.round_limit===100?'Unlimited':String(room.round_limit))},[room?.round_limit])
 
   async function createRoom(){
+    if(!createRoomName.trim()){setError('Enter a name for your room.');return}
     setBusy(true);setError('')
-    try{const uid=await ensureAuth();const {data,error:e}=await supabase!.rpc('create_room',{p_display_name:name.trim()||'Player',p_avatar:avatar,p_round_limit:rounds==='Unlimited'?100:Number(rounds),p_password:password||null});if(e)throw e
-      setUserId(uid);window.localStorage.setItem(`memory-poker-active-room:${uid}`,data);setRoomId(data);setNotice('Your table is ready. Share the room code with your friends.');await refresh(data)
+    try{const uid=await ensureAuth();const {data,error:e}=await supabase!.rpc('create_room',{p_display_name:name.trim()||'Player',p_avatar:'🦊',p_round_limit:rounds==='Unlimited'?100:Number(rounds),p_password:createRoomPassword||null,p_room_name:createRoomName.trim()});if(e)throw e
+      setUserId(uid);window.localStorage.setItem(`memory-poker-active-room:${uid}`,data);setSavedRoomId(data);setRoomId(data);setNotice('Your table is ready. Share the room code with your friends.');await refresh(data)
     }catch(e){setError(errText(e))}finally{setBusy(false)}
   }
   async function joinRoom(){
     if(!roomCode.trim()){setError('Enter a room code first.');return}
     setBusy(true);setError('')
     try{const uid=await ensureAuth();const {data,error:e}=await supabase!.rpc('join_room',{p_code:roomCode.trim(),p_display_name:name.trim()||'Player',p_avatar:avatar,p_password:password||null});if(e)throw e
-      setUserId(uid);window.localStorage.setItem(`memory-poker-active-room:${uid}`,data);setRoomId(data);setNotice('You joined the table. Get ready when everyone is here.');await refresh(data)
+      setUserId(uid);window.localStorage.setItem(`memory-poker-active-room:${uid}`,data);setSavedRoomId(data);setRoomId(data);setNotice('You joined the table. Get ready when everyone is here.');await refresh(data)
     }catch(e){setError(errText(e))}finally{setBusy(false)}
+  }
+  async function returnToGameRoom(){
+    if(!savedRoomId)return
+    setBusy(true);setError('')
+    try{
+      const uid=await ensureAuth()
+      const {data:rememberedRoom,error:roomError}=await supabase!.from('rooms').select('code').eq('id',savedRoomId).maybeSingle()
+      if(roomError)throw roomError
+      if(!rememberedRoom?.code)throw new Error('That room is no longer available. You can create or join another room.')
+      const {data,error:joinError}=await supabase!.rpc('join_room',{
+        p_code:rememberedRoom.code,
+        p_display_name:name.trim()||'Player',
+        p_avatar:avatar,
+        p_password:null
+      })
+      if(joinError)throw joinError
+      setUserId(uid)
+      setRoomId(data)
+      setSavedRoomId(data)
+      window.localStorage.setItem(`memory-poker-active-room:${uid}`,data)
+      setNotice('Welcome back. You have returned to your previous table.')
+      await refresh(data)
+    }catch(e){
+      const message=errText(e)
+      setError(message)
+      if(message.includes('Room not found')||message.includes('no longer available')||message.includes('not in this room')){
+        if(userId)window.localStorage.removeItem(`memory-poker-active-room:${userId}`)
+        setSavedRoomId(null)
+      }
+    }finally{setBusy(false)}
   }
   async function ready(){if(!roomId)return;setBusy(true);setError('');try{const {error:e}=await supabase!.rpc('set_player_ready',{p_room_id:roomId,p_ready:!myPlayer?.is_ready});if(e)throw e;await refresh(roomId)}catch(e){setError(errText(e))}finally{setBusy(false)}}
   async function startRound(){if(!roomId)return;setBusy(true);setError('');try{const {error:e}=await supabase!.rpc('start_memory_round',{p_room_id:roomId});if(e)throw e;await refresh(roomId)}catch(e){setError(errText(e))}finally{setBusy(false)}}
@@ -206,15 +247,44 @@ export default function App() {
     setLastHovered(pos)
     if(phase==='select' && !locked) void persistDraft(selectedRef.current,pos)
   }
-  async function leave(){if(!roomId)return;setBusy(true);try{await supabase!.rpc('leave_room',{p_room_id:roomId});if(userId)window.localStorage.removeItem(`memory-poker-active-room:${userId}`);setRoomId(null);setRoom(null);setPlayers([]);setRound(null);setRoundHistory([]);setNotice('You left the room.')}catch(e){setError(errText(e))}finally{setBusy(false)}}
+  function leave(){if(!roomId)return;setRoomId(null);setRoom(null);setPlayers([]);setRound(null);setRoundHistory([]);setNotice('You are back at Home. Your place in the room is saved.')}
+  async function leaveGamePermanently(){
+    if(!savedRoomId)return
+    setBusy(true);setError('')
+    try{
+      const {error:e}=await supabase!.rpc('leave_game_room',{p_room_id:savedRoomId})
+      if(e)throw e
+      if(userId)window.localStorage.removeItem(`memory-poker-active-room:${userId}`)
+      setSavedRoomId(null);setRoomId(null);setRoom(null);setPlayers([]);setRound(null);setRoundHistory([])
+      setNotice('You have left the game and been removed from the room.')
+    }catch(e){setError(errText(e))}finally{setBusy(false)}
+  }
+  async function changeAvatar(nextAvatar:string){
+    if(!roomId||!myPlayer||nextAvatar===myPlayer.avatar)return
+    setBusy(true);setError('')
+    try{
+      const {error:e}=await supabase!.rpc('set_player_avatar',{p_room_id:roomId,p_avatar:nextAvatar})
+      if(e)throw e
+      setAvatar(nextAvatar)
+      await refresh(roomId)
+      setNotice('Your avatar has been updated.')
+    }catch(e){setError(errText(e))}finally{setBusy(false)}
+  }
   async function playAgain(){if(!roomId)return;setBusy(true);setError('');try{const {error:e}=await supabase!.rpc('reset_memory_match',{p_room_id:roomId});if(e)throw e;setNotice('A new match is ready. Everyone can ready up again.');await refresh(roomId)}catch(e){setError(errText(e))}finally{setBusy(false)}}
+  async function toggleLastRoundVote(){if(!roomId)return;setBusy(true);setError('');try{const {data,error:e}=await supabase!.rpc('toggle_last_round_vote',{p_room_id:roomId});if(e)throw e;if(data?.passed)setNotice('The players have voted. The next round will be the final round.');else setNotice(data?.voted?'Your last-round vote has been recorded.':'Your last-round vote has been removed.');await refresh(roomId)}catch(e){setError(errText(e))}finally{setBusy(false)}}
 
   const phase=room?.phase??'lobby'
   
   const activePlayers=players.filter(p=>p.is_connected)
+  const voteCount=activePlayers.filter(p=>p.last_round_vote).length
+  const voteThreshold=Math.floor(activePlayers.length/2)+1
   const allReady=activePlayers.length>=2&&activePlayers.every(p=>p.is_ready)
   const revealedPositions=useMemo(()=>new Set((round?.result?.selections||[]).flatMap(s=>s.positions)),[round?.result])
   const playerSelections=round?.result?.selections||[]
+  const roundWinnerId=round?.result?.winner_id||round?.winner_id||null
+  const winningSelection=roundWinnerId?playerSelections.find(selection=>selection.user_id===roundWinnerId):undefined
+  const winningPositions=useMemo(()=>new Set(winningSelection?.positions||[]),[winningSelection])
+  const roundWinner=players.find(player=>player.user_id===roundWinnerId)
   const countdownLabel=seconds.toString().padStart(2,'0')
   const timerUrgent=seconds<=5
   const topScore=players.length?Math.max(...players.map(p=>p.points)):0
@@ -223,27 +293,30 @@ export default function App() {
   return <main className="app-shell">
     <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><Spade size={21}/></span><span>MEMORY <b>POKER</b></span></a><div className="top-actions"><span className="online-dot"/> LIVE TABLES <button className="icon-button" onClick={()=>setSound(!sound)} aria-label="Toggle sound">{sound?<Volume2 size={18}/>:<VolumeX size={18}/>}</button></div></header>
     {!room ? <section className="home"><div className="eyebrow">THE PRIVATE MEMORY CLUB</div><h1>Remember what<br/><em>they forgot.</em></h1><p className="intro">A game of memory, poker instinct and nerve. Gather your people around a private table.</p>
-      <div className="entry-grid"><section className="panel profile-panel"><div className="panel-label">YOUR PLAYER</div><label>Display name<input value={name} maxLength={18} onChange={e=>setName(e.target.value)}/></label><div className="panel-label avatar-label">CHOOSE AN AVATAR</div><div className="avatars">{avatars.map(a=><button key={a} className={avatar===a?'avatar active':'avatar'} onClick={()=>setAvatar(a)}>{a}</button>)}</div></section>
-      <section className="panel room-panel"><div className="panel-label">START PLAYING</div><button className="primary-button" disabled={busy} onClick={createRoom}><Plus size={17}/> Create a private room</button><div className="or"><span/> OR <span/></div><label>Room code<input placeholder="e.g. K7P2Q" value={roomCode} onChange={e=>setRoomCode(e.target.value.toUpperCase())}/></label><label>Room password <span className="optional">OPTIONAL</span><input type="password" placeholder="If the host set one" value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="secondary-button" disabled={busy} onClick={joinRoom}><DoorOpen size={17}/> Join room</button></section></div>
+      {savedRoomId&&<div className="return-room-panel"><div><strong>YOU HAVE A GAME IN PROGRESS</strong><span>Your previous table is saved. Return without losing your place.</span></div><div className="return-room-actions"><button className="primary-button" disabled={busy} onClick={returnToGameRoom}><DoorOpen size={17}/> Return to Game Room</button><button className="secondary-button leave-game-button" disabled={busy} onClick={leaveGamePermanently}><LogOut size={15}/> Leave Game</button></div></div>}<div className="entry-grid"><section className="panel profile-panel"><div className="panel-label">YOUR PLAYER</div><label>Display name<input value={name} maxLength={18} onChange={e=>setName(e.target.value)}/></label><p className="avatar-hint">Choose your avatar after entering the waiting room.</p></section>
+      <section className="panel room-panel"><div className="panel-label">CREATE A PRIVATE ROOM</div><label>Room name<input value={createRoomName} maxLength={30} onChange={e=>setCreateRoomName(e.target.value)} placeholder="e.g. Friday Night Poker"/></label><label>Room password <span className="optional">OPTIONAL</span><input type="password" value={createRoomPassword} maxLength={64} onChange={e=>setCreateRoomPassword(e.target.value)} placeholder="Set a password for your friends"/></label><button className="primary-button" disabled={busy} onClick={createRoom}><Plus size={17}/> Create a private room</button><div className="or"><span/> OR <span/></div><div className="panel-label">JOIN AN EXISTING ROOM</div><label>Room code<input placeholder="e.g. K7P2Q" value={roomCode} onChange={e=>setRoomCode(e.target.value.toUpperCase())}/></label><label>Room password <span className="optional">IF REQUIRED</span><input type="password" placeholder="If the host set one" value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="secondary-button" disabled={busy} onClick={joinRoom}><DoorOpen size={17}/> Join room</button></section></div>
       {error&&<div className="error-box">{error}</div>}<div className="footnote"><Shield size={14}/> Private rooms · 2–8 players · No entry fee, ever</div></section>
-    : <section className="table-view"><div className="table-heading"><div><div className="eyebrow">PRIVATE TABLE · ROUND {room.current_round||0}</div><h2>Room <em>{room.code}</em></h2></div><div className="heading-actions"><button className="secondary-button small" onClick={()=>{navigator.clipboard?.writeText(room.code);setNotice('Room code copied.')}}><Copy size={15}/> Copy invite code</button><button className="text-button" onClick={leave}><LogOut size={14}/> Leave</button></div></div>
-      <div className="notice">{notice}</div>{error&&<div className="error-box">{error}</div>}
+    : <section className="table-view"><div className="table-heading"><div><div className="eyebrow">PRIVATE TABLE · ROUND {room.current_round||0}</div><h2>{room.room_name||'Private Table'} <em className="room-code">{room.code.split("").map((char,i)=><span key={i} className={/\d/.test(char)?"room-code-digit":""}>{char}</span>)}</em></h2></div><div className="heading-actions"><button className="secondary-button small" onClick={()=>{navigator.clipboard?.writeText(room.code);setNotice('Room code copied.')}}><Copy size={15}/> Copy invite code</button><button className="text-button" onClick={leave}><DoorOpen size={14}/> Home</button></div></div>
+      <div className="notice">{room.final_round_number?(phase==="finished"?`THE PLAYERS VOTED FOR THE LAST ROUND · ROUND ${room.final_round_number} WAS THE FINAL ROUND.`:`THE PLAYERS HAVE VOTED · ROUND ${room.final_round_number} WILL BE THE FINAL ROUND.`):notice}</div>{error&&<div className="error-box">{error}</div>}
       <div className="game-layout"><section className="felt">
         <div className="felt-top"><span className="eyebrow">{phase==='lobby'?'WAITING ROOM':phase==='memorize'?'MEMORIZE THE BOARD':phase==='select'?'MAKE YOUR SELECTION':phase==='reveal'?'THE REVEAL':'MATCH COMPLETE'}</span>
           {['memorize','select'].includes(phase)?<span className={'timer '+(timerUrgent?'urgent':'')}>{`00:${countdownLabel}`}</span>:phase==='reveal'?<span className={'timer '+(timerUrgent?'urgent':'')}>NEXT ROUND · 00:{countdownLabel}</span>:<span className="timer">—</span>}</div>
-        {phase==='lobby'?<div className="waiting"><div className="waiting-icon"><Spade size={34}/></div><h3>{allReady?'Everyone is ready.':'The table is yours.'}</h3><p>{activePlayers.length} of 8 players online · {activePlayers.length<2?'Invite at least one friend to begin.':'Everyone must be ready before the host can start.'}</p>
+        {phase!=='lobby'&&phase!=='finished'&&<div className="round-counter">{room.round_limit===100&&!room.final_round_number?<>ROUND {room.current_round} / <strong>∞</strong></>:<>ROUND {room.current_round} / {room.final_round_number??room.round_limit}{room.final_round_number&&room.current_round===room.final_round_number?<strong className="round-final-label"> · FINAL ROUND</strong>:<span> · {Math.max(0,(room.final_round_number??room.round_limit)-room.current_round)} LEFT</span>}</>}</div>}
+        {phase==='lobby'?<div className="waiting"><div className="waiting-icon"><Spade size={34}/></div><div className="room-avatar-picker"><div className="panel-label">CHOOSE YOUR AVATAR</div><div className="avatars">{avatars.map(a=>{const taken=players.some(p=>p.user_id!==userId&&p.is_connected&&p.avatar===a);return <button key={a} title={taken?'Already chosen by another player':a} disabled={busy||taken} className={(myPlayer?.avatar===a?'avatar active':'avatar')+(taken?' avatar-taken':'')} onClick={()=>changeAvatar(a)}>{a}</button>})}</div><p className="avatar-hint">Each player has a unique avatar. You can change yours while waiting.</p></div><h3>{allReady?'Everyone is ready.':'The table is yours.'}</h3><p>{activePlayers.length} of 8 players online · {activePlayers.length<2?'Invite at least one friend to begin.':'Everyone must be ready before the host can start.'}</p>
           <button className={myPlayer?.is_ready?'secondary-button':'primary-button'} disabled={busy} onClick={ready}>{myPlayer?.is_ready?'Cancel ready':'I’m ready'} <Check size={16}/></button>
           {isHost&&<label className="round-setting">MATCH LENGTH <select value={rounds} onChange={async e=>{const v=e.target.value;setRounds(v);if(roomId){const {error:e2}=await supabase!.rpc('set_room_round_limit',{p_room_id:roomId,p_round_limit:v==='Unlimited'?100:Number(v)});if(e2)setError(errText(e2))}}}>{['5','10','15','30','Unlimited'].map(x=><option key={x}>{x}</option>)}</select></label>}
           {isHost&&activePlayers.length>=2&&allReady&&<button className="primary-button start-button" disabled={busy} onClick={startRound}>Start Game <Spade size={15}/></button>}{isHost&&activePlayers.length>=2&&!allReady&&<p className="subtle">Waiting for every connected player to be ready.</p>}</div>
-        : phase==='finished'?<div className="endgame"><div className="endgame-kicker">THE FINAL HAND</div><h3>{matchLeaders.length===1?`${matchLeaders[0].display_name} wins`:matchLeaders.length>1?'The match is tied':'Match complete'}</h3><p className="endgame-subtitle">Final standings after {roundHistory.length} rounds.</p><div className="final-scoreboard">{[...players].sort((a,b)=>b.points-a.points).map((p,i)=><div className={'final-player '+(p.points===topScore?'top-player':'')} key={p.user_id}><span className="final-avatar">{p.avatar}</span><span className="final-name">{p.display_name}{p.points===topScore&&<small>{matchLeaders.length>1?'JOINT TOP SCORE':'MATCH WINNER'}</small>}</span><strong>{p.points}</strong><span className="point-label">PTS</span></div>)}</div><div className="history-heading">ROUND-BY-ROUND RESULTS</div><div className="round-history">{roundHistory.map(r=>{const results=r.result?.hand_results||[];const winner=r.result?.winner_id||r.winner_id;const winnerPlayer=players.find(p=>p.user_id===winner);return <div className="history-row" key={r.id}><span className="history-round">ROUND {r.round_number}</span><span className="history-winner">{winnerPlayer?`${winnerPlayer.avatar} ${winnerPlayer.display_name}`:r.result?.tied?'Tie':'No winner'}</span><span className="history-hand">{winner?results.find(h=>h.user_id===winner)?.category||'Winner':''}</span><div className="history-hands">{results.map(h=>{const hp=players.find(p=>p.user_id===h.user_id);return <span key={h.user_id}>{hp?.avatar} {hp?.display_name}: {h.category}</span>})}</div></div>})}</div><div className="endgame-actions"><button className="secondary-button" onClick={leave} disabled={busy}><LogOut size={15}/> Back to home</button>{isHost?<button className="primary-button" onClick={playAgain} disabled={busy}><RefreshCw size={15}/> Play again</button>:<span className="subtle">The host can start another match.</span>}</div></div>
+        : phase==='finished'?<div className="endgame"><div className="endgame-kicker">THE FINAL HAND</div><h3>{roundHistory.length===0?'Room ended':matchLeaders.length===1?`${matchLeaders[0].display_name} wins`:matchLeaders.length>1?'The match is tied':'Match complete'}</h3><p className="endgame-subtitle">{activePlayers.length<=1?'Only one player remains. The room has ended.':`Final standings after ${roundHistory.length} rounds.`}</p><div className="final-scoreboard">{[...players].sort((a,b)=>b.points-a.points).map((p,i)=><div className={'final-player '+(p.points===topScore?'top-player':'')} key={p.user_id}><span className="final-avatar">{p.avatar}</span><span className="final-name">{p.display_name}{p.points===topScore&&<small>{matchLeaders.length>1?'JOINT TOP SCORE':'MATCH WINNER'}</small>}</span><strong>{p.points}</strong><span className="point-label">PTS</span></div>)}</div><div className="history-heading">ROUND-BY-ROUND RESULTS</div><div className="round-history">{roundHistory.map(r=>{const results=r.result?.hand_results||[];const winner=r.result?.winner_id||r.winner_id;const winnerPlayer=players.find(p=>p.user_id===winner);const selections=r.result?.selections||[];return <div className="history-row history-detail-row" key={r.id}><div className="history-row-heading"><span className="history-round">ROUND {r.round_number}</span><span className={'history-winner '+(winner?'history-winner-glow':'')}>{winnerPlayer?`🏆 ${winnerPlayer.avatar} ${winnerPlayer.display_name}`:r.result?.tied?'TIE · NO ROUND POINT':'NO WINNER'}</span><span className="history-hand">{winner?results.find(h=>h.user_id===winner)?.category||'Winner':''}</span></div><div className="history-card-line"><span className="history-mini-label">SHARED</span><div className="history-mini-cards">{(r.shared_cards||[]).map((card,i)=><PlayingCard key={card.id||i} card={card}/>)}</div></div><div className="history-selections">{selections.map(selection=>{const player=players.find(p=>p.user_id===selection.user_id);const hand=results.find(result=>result.user_id===selection.user_id);return <div className={'history-selection '+(selection.user_id===winner?'history-selection-winner':'')} key={selection.user_id}><div className="history-selection-player"><span>{player?.avatar||'👤'}</span><strong>{player?.display_name||'Player'}</strong>{hand&&<small>{hand.category} · {hand.score} PTS</small>}{selection.user_id===winner&&<b className="history-crown">ROUND WINNER</b>}</div><div className="history-mini-cards">{selection.positions.map((position,i)=>{const card=r.board?.[position-1];return card?<PlayingCard key={card.id||i} card={card}/>:null})}</div></div>})}</div></div>})}</div><div className="endgame-actions"><button className="secondary-button" onClick={leave} disabled={busy}><LogOut size={15}/> Back to home</button>{isHost?<button className="primary-button" onClick={playAgain} disabled={busy}><RefreshCw size={15}/> Play again</button>:<span className="subtle">The host can start another match.</span>}</div></div>
         : round?<><div className="phase-banner" key={phase}><span>{phase==='memorize'?'Memorise all 16 cards':phase==='select'?'Choose two cards, then lock in':'Selections revealed'}</span>{phase==='select'&&<span>{selected.length}/2 selected</span>}</div>
-          {phase!=='memorize'&&<div className="shared-row"><span className="eyebrow">SHARED CARDS</span><div className="cards">{round.shared_cards.map((c,i)=><div className="deal-in" style={{animationDelay:`${i*100}ms`}} key={c.id}><PlayingCard card={c}/></div>)}</div></div>}
-          <div className={'board-grid '+(phase==='memorize'?'board-deal':'')}>{round.board.map((c,i)=>{const isSelected=selected.includes(i+1);const isRevealed=revealedPositions.has(i+1);const face=phase==='memorize'||(phase==='reveal'&&isRevealed);return <button key={c.id} style={{animationDelay:`${i*35}ms`}} className={`board-card ${face?'face-up':'face-down'} ${isSelected?'chosen':''} ${phase==='reveal'&&isRevealed?'reveal-card':''}`} onMouseEnter={()=>hoverPosition(i+1)} onPointerEnter={()=>hoverPosition(i+1)} onTouchStart={()=>hoverPosition(i+1)} onClick={()=>choosePosition(i+1)}>{face?<PlayingCard card={c}/>:<span className="card-back">✦</span>}</button>})}</div>
+          {phase!=='memorize'&&!(phase==='reveal'&&roundWinner&&winningSelection)&&<div className="shared-row"><span className="eyebrow">SHARED CARDS</span><div className="cards">{round.shared_cards.map((c,i)=><div className="deal-in" style={{animationDelay:`${i*100}ms`}} key={c.id}><PlayingCard card={c}/></div>)}</div></div>}
+          {phase==='reveal'&&roundWinner&&winningSelection&&<div className="winning-combination"><div className="winning-combination-heading"><span className="winner-crown">♛</span><strong>{roundWinner.avatar} {roundWinner.display_name.toUpperCase()} · ROUND WINNER</strong><span>{round.result?.hand_results?.find(h=>h.user_id===roundWinnerId)?.category||'WINNING HAND'}</span></div><div className="winning-combination-cards">{round.shared_cards.map((card,i)=><div className="combo-card shared-combo-card" key={`shared-${card.id}`} style={{animationDelay:`${i*70}ms`}}><PlayingCard card={card}/></div>)}{winningSelection.positions.map((position,i)=>{const card=round.board[position-1];return card?<div className="combo-card winning-pick-card" key={`pick-${card.id}`} style={{animationDelay:`${350+i*160}ms`}}><PlayingCard card={card}/></div>:null})}</div><div className="winning-combination-caption">THE FIVE-CARD WINNING COMBINATION</div></div>}
+          {phase==='reveal'&&!roundWinner&&<div className="winning-combination no-round-winner"><strong>{round.result?.tied?'ROUND TIED':'NO ROUND WINNER'}</strong><span>{round.result?.tied?'No single player won this hand.':'No winning hand was recorded.'}</span></div>}
+          <div className={'board-grid '+(phase==='memorize'?'board-deal':'')}>{round.board.map((c,i)=>{const isSelected=selected.includes(i+1);const isRevealed=phase==='reveal'&&revealedPositions.has(i+1);const face=phase==='memorize'||(phase==='reveal'&&isRevealed);const isWinningCard=phase==='reveal'&&winningPositions.has(i+1);return <button key={c.id} style={{animationDelay:`${i*35}ms`}} className={`board-card ${face?'face-up':'face-down'} ${isSelected?'chosen':''} ${isRevealed?'reveal-card':''} ${isWinningCard?'winning-board-card':''}`} onMouseEnter={()=>hoverPosition(i+1)} onPointerEnter={()=>hoverPosition(i+1)} onTouchStart={()=>hoverPosition(i+1)} onClick={()=>choosePosition(i+1)}>{face?<PlayingCard card={c}/>:<span className="card-back">✦</span>}{phase==='reveal'&&<span className="selection-avatars">{playerSelections.filter(s=>s.positions.includes(i+1)).map(s=>{const p=players.find(x=>x.user_id===s.user_id);return p?<span className="selection-avatar" key={s.user_id} title={p.display_name}>{p.avatar}</span>:null})}</span>}</button>})}</div>
           <div className="game-controls"><span>{phase==='memorize'?'Study every position.':phase==='select'?locked?'Your choices are locked.':`${selected.length}/2 cards selected`:`${playerSelections.length} players revealed`}</span>
-            {phase==='select'?<button className="primary-button" disabled={selected.length!==2||locked||busy} onClick={lockIn}>{locked?'Locked in':'Lock in selections'} <Check size={15}/></button>:phase==='reveal'?<span className="subtle">Next round starts automatically in {seconds} seconds…</span>:null}</div>
+            {phase==='select'?<button className="primary-button" disabled={selected.length!==2||locked||busy} onClick={lockIn}>{locked?'Locked in':'Lock in selections'} <Check size={15}/></button>:phase==='reveal'?<span className="subtle">Next round starts automatically in {seconds} seconds…</span>:null} {room.round_limit===100&&['memorize','select','reveal'].includes(phase)&&!room.final_round_number&&<button className={'secondary-button small last-round-button '+(myPlayer?.last_round_vote?'vote-active':'')} disabled={busy} onClick={toggleLastRoundVote}>{myPlayer?.last_round_vote?'Remove Last-Round Vote':'Vote for Last Round'} <span className="vote-count">{voteCount}/{voteThreshold}</span></button>}</div>
           {phase==='reveal'&&<div className="selection-summary">{playerSelections.map(s=>{const p=players.find(x=>x.user_id===s.user_id);return <span key={s.user_id}>{p?.avatar} {p?.display_name}: {s.positions.map(n=>round.board[n-1]?.rank+round.board[n-1]?.suit).join(' · ')}</span>})}</div>}
         </>:<div className="waiting"><RefreshCw/><p>Loading round…</p></div>}
-      </section><aside className="players-panel"><div className="panel-label"><Users size={14}/> PLAYERS · {players.length}/8</div>{players.map(p=><div className="player-row" key={p.user_id}><span className="player-avatar">{p.avatar}</span><span className="player-name">{p.display_name}{p.user_id===userId&&<small>YOU</small>}{p.is_ready&&phase==='lobby'&&<small className="ready-tag">READY</small>}</span><b>{p.points}</b>{p.user_id===room.host_id&&<Crown size={15} className="crown"/>}<span className={'presence '+(p.is_connected?'online':'offline')}/></div>)}<div className="players-note">{players.length<2?'Waiting for friends to join…':`${players.filter(p=>p.is_connected).length} players connected`}</div></aside></div>
+      </section><aside className="players-panel"><div className="panel-label"><Users size={14}/> PLAYERS · {players.length}/8</div>{players.map(p=><div className={'player-row '+(phase==='reveal'&&p.user_id===roundWinnerId?'round-winner-player':'')} key={p.user_id}><span className="player-avatar">{p.avatar}</span><span className="player-name">{p.display_name}{p.user_id===userId&&<small>YOU</small>}{p.is_ready&&phase==='lobby'&&<small className="ready-tag">READY</small>}{p.last_round_vote&&<small className="vote-tag" title="Voted for the last round">✦ VOTED</small>}{phase==='reveal'&&p.user_id===roundWinnerId&&<small className="round-winner-tag">ROUND WINNER</small>}</span><b>{p.points}</b>{p.user_id===room.host_id&&<Crown size={15} className="crown"/>}<span className={'presence '+(p.is_connected?'online':'offline')}/></div>)}<div className="players-note">{players.length<2?'Waiting for friends to join…':`${players.filter(p=>p.is_connected).length} players connected`}</div></aside></div>
       <p className="demo-warning">Live multiplayer lobby · Server-timed phases · Private selections · Anonymous player sessions</p>
     </section>}
     <footer><span>MEMORY POKER © 2026</span><span>PLAY SHARP. TRUST YOUR MEMORY.</span></footer>
